@@ -1,7 +1,7 @@
 // Ekran gracza (telefon). Zespół loguje się nazwą + 4-cyfrowym kodem; wiele telefonów na zespół.
 import { boot } from './app.js';
 import {
-  PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount,
+  PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
   canBuyInTurn, canSellInTurn, tradeCtx, turnClock, turnContent, ranking, normalizeAnswer, rateOf, cashAsset, valueOf,
   startCapital, wealthSeries,
 } from './engine.js';
@@ -370,7 +370,7 @@ function viewPomoc() {
   html += `<h3 style="margin-top:.8rem">Liczby w tej grze</h3><ul class="small">
     <li>Kapitał startowy: ${escapeHtml(formatMoney(Math.round(c.startCapital * 100)))}</li>
     <li>Liczba tur (kwartałów): ${c.turns}, każda po ${c.monthsPerTurn} miesiące zegarowe</li>
-    <li>Limit pozycji: maks. ${Math.round(c.positionLimit * 100)}% wartości portfela w jednym aktywie (nie dotyczy gotówki)</li>
+    <li>Limit pozycji: maks. ${Math.round(c.positionLimit * 100)}% wartości portfela w jednym aktywie (nie dotyczy gotówki). Sprawdzany tylko przy kupnie: jeśli pozycja urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć</li>
     <li>Dotacja za zagadkę: ${escapeHtml(formatMoney(Math.round(c.puzzleReward * 100)))} (raz na zespół)</li></ul></section>`;
   html += '<section class="card" style="margin-top:.75rem"><h2>Słowniczek</h2>';
   for (const g of s.glossary) html += `<p><b>${escapeHtml(g.term)}</b> — ${text(g.definition)}</p>`;
@@ -469,6 +469,12 @@ function openTrade(assetId) {
       return;
     }
     const v = parseValue();
+    const atLimit = side === 'buy' ? limitNotice(s, t, a.id, idx) : null;
+    if (atLimit) {
+      prev.innerHTML = `<span class="warn">${escapeHtml(atLimit)}</span>`;
+      go.disabled = true;
+      return;
+    }
     if (!v || Number.isNaN(v)) {
       prev.innerHTML = `<span class="muted">${Number.isNaN(v) ? 'Nieprawidłowa wartość.' : 'Wpisz kwotę lub ilość albo użyj przycisków.'}</span>`;
       go.disabled = true;

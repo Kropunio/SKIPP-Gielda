@@ -215,6 +215,40 @@ describe('transakcje', () => {
     assert.ok(validateTrade(scenario, t, { asset: 'bond', side: 'buy', qty: 400000 }, tradeCtx(st)).ok);
   });
 
+  test('pozycja, która urosła ponad limit, zostaje — blokuje tylko dokupowanie', () => {
+    const s = clone(scenario);
+    getAsset(s, 'idx').prices[0] = 100;
+    getAsset(s, 'idx').prices[1] = 122; // +22%
+    const g = makeGame(['Alfa']);
+    const play = () => replay(s, g.teams, g.events);
+    g.start(1);
+    g.trade('t1', 'idx', 'buy', 40); // dokładnie 40% z 10 000 zł
+    g.close(1);
+    g.start(2);
+
+    let st = play();
+    let t = st.teams.get('t1');
+    const posValue = 40 * toGrosze(122);
+    assert.equal(t.holdings.idx, 40, 'nic nie zostało sprzedane');
+    assert.equal(portfolioTotal(s, t, st.priceIndex), t.cash + posValue, 'cały zysk zostaje w portfelu');
+    assert.ok(posValue > portfolioTotal(s, t, st.priceIndex) * 0.4, 'pozycja przekracza 40%');
+    assert.equal(maxBuyAmount(s, t, 'idx', tradeCtx(st)), 0);
+    const more = validateTrade(s, t, { asset: 'idx', side: 'buy', qty: 1 }, tradeCtx(st));
+    assert.equal(more.ok, false);
+    assert.equal(more.maxBuy, 0);
+    assert.match(more.error, /już 4\d% portfela/);
+    assert.ok(maxBuyAmount(s, t, 'bond', tradeCtx(st)) > 0, 'inne aktywa można kupować');
+    assert.ok(validateTrade(s, t, { asset: 'idx', side: 'sell', qty: 40 }, tradeCtx(st)).ok);
+
+    // zakup czegoś innego i koniec tury też nie ruszają przerośniętej pozycji
+    g.trade('t1', 'bond', 'buy', 100000);
+    g.close(2);
+    st = play();
+    t = st.teams.get('t1');
+    assert.equal(t.holdings.idx, 40);
+    assert.ok(balanceBreakdown(s, t, st.priceIndex).consistent);
+  });
+
   test('Pewniak: kupno tylko w turze 3, bez sprzedaży', () => {
     const g = makeGame();
     g.start(1);

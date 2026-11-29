@@ -42,7 +42,7 @@ albo po prostu `npm test` (test „placeholderowy scenariusz jest poprawny” sp
 | `testTurnSeconds` | liczba całk. ≥ 5 | Długość tury w trybie testowym (np. `30`). |
 | `monthsPerTurn` | liczba całk. 1–12 | Ile „miesięcy” tyka w turze; miesiąc = tura / ta liczba. |
 | `startCapital` | kwota > 0 | Kapitał startowy zespołu (gotówka). |
-| `positionLimit` | ułamek (0, 1] | Maks. udział jednego aktywa w wartości portfela przy zakupie (`0.4` = 40%). |
+| `positionLimit` | ułamek (0, 1] | Maks. udział jednego aktywa w wartości portfela przy zakupie (`0.4` = 40%). Sprawdzany tylko przy kupnie: pozycja, która urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć. |
 | `positionLimitExemptTypes` | lista typów | Typy zwolnione z limitu; domyślnie `["cash"]`. Obligacje podlegają limitowi, chyba że dopiszesz `"bond"`. |
 | `puzzleReward` | kwota ≥ 0 | Domyślna dotacja za zagadkę (można nadpisać per zagadka). |
 | `rankingPlannedTurns` | lista numerów tur | Tylko przypomnienie w panelu, kiedy odsłonić ranking. |

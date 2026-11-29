@@ -39,6 +39,7 @@ Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w s
 
 **Kapitał i limit**
 - Kapitał startowy: 10 000 zł na zespół.
+- Limit 40% sprawdzamy tylko przy kupnie (potwierdzone 28.11). Pozycja, która urośnie ponad 40%, zostaje w całości razem z zyskiem, ale nie można jej powiększyć. Inne aktywa można kupować. Excel i karta zleceń planu B muszą działać tak samo.
 - Limit 40% w jednej pozycji. Nie dotyczy gotówki. Obecnie limit obejmuje obligacje, a zmienia się to w `config.positionLimitExemptTypes`.
 
 **Aktywa**

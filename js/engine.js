@@ -137,7 +137,8 @@ export function validateTrade(scenario, team, trade, ctx) {
       const posValue = valueOf(a, team.holdings[a.id] || 0, idx);
       const maxBuy = Math.max(0, Math.floor(total * limit) - posValue);
       if (amount > maxBuy) {
-        return fail(`Limit pozycji: jedno aktywo może stanowić maks. ${Math.round(limit * 100)}% wartości portfela.`, { amount, price, maxBuy });
+        const over = limitNotice(scenario, team, a.id, idx);
+        return fail(over ?? `Limit pozycji: jedno aktywo może stanowić maks. ${Math.round(limit * 100)}% wartości portfela.`, { amount, price, maxBuy });
       }
     }
   } else {
@@ -145,6 +146,20 @@ export function validateTrade(scenario, team, trade, ctx) {
     if (qty > (team.holdings[a.id] || 0)) return fail(isUnitAsset(a) ? 'Nie masz tylu jednostek.' : 'Nie masz tyle w tym aktywie.', { amount, price });
   }
   return { ok: true, amount, price };
+}
+
+/**
+ * Komunikat, gdy pozycja już wypełnia limit (np. urosła po zmianie kursów), albo null.
+ * Limit dotyczy tylko kupna: niczego nie sprzedaje i nie odbiera zysku.
+ */
+export function limitNotice(scenario, team, assetId, idx) {
+  const a = getAsset(scenario, assetId);
+  if (!a || (scenario.config.positionLimitExemptTypes ?? ['cash']).includes(a.type)) return null;
+  const limit = scenario.config.positionLimit;
+  const total = portfolioTotal(scenario, team, idx);
+  const posValue = valueOf(a, team.holdings[a.id] || 0, idx);
+  if (!posValue || posValue < Math.floor(total * limit)) return null;
+  return `Ta pozycja to już ${Math.round((posValue / total) * 100)}% portfela (limit ${Math.round(limit * 100)}%). Zostaje w całości, ale nie można jej powiększyć.`;
 }
 
 /** Maksymalna kwota zakupu (grosze) możliwa teraz — uwzględnia gotówkę i limit pozycji. */
