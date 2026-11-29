@@ -73,6 +73,7 @@ export async function boot({ onUpdate, allowNoScenario = false }) {
     if (!remote || !ctx.scenario || !game || game.phase !== 'open' || !game.turnStartedAt) return;
     const mpt = ctx.scenario.config.monthsPerTurn;
     const monthMs = (game.turnDuration * 1000) / mpt;
+    if (game.pausedAt != null) return;
     const elapsed = store.now() - game.turnStartedAt;
     const month = Math.min(mpt, Math.floor(elapsed / monthMs) + 1);
     if (month >= mpt) return;
@@ -99,7 +100,8 @@ export async function boot({ onUpdate, allowNoScenario = false }) {
       return;
     }
     ctx.state = state;
-    const key = snap.game ? `${snap.game.phase}|${snap.game.turn}` : '';
+    const g = snap.game;
+    const key = g ? `${g.phase}|${g.turn}|${g.turnStartedAt}|${g.turnDuration}|${g.pausedAt}` : '';
     if (remote && key !== lastKey) { lastKey = key; scheduleMonthRefetch(snap.game); }
     onUpdate(ctx);
   }

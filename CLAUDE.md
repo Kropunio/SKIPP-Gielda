@@ -6,6 +6,7 @@ Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w s
 
 > **Zmiana 29.11 (ma pierwszeństwo przed sekcjami 3 i 4):** scenariusz z konspektu v7 ma **8 tur × 8 min**, ranking po turach 4 i 6 oraz na końcu, 6 drużyn i fundusz „Horyzont” (kupno tylko w T3, w aplikacji widoczny od T3).
 > Plik: `data/private/scenario.json` (poza repo, nie commitować). Wgrywa się go w panelu prowadzącego. Podpowiedzi prowadzący obsługuje ręcznie (potrącenie w panelu).
+> Panel ma pauzę, ±1 min, „Zegar od nowa” i „Cofnij ostatni krok” (migracja `003_clock_and_undo.sql`, uruchamiana w SQL Editorze). Cofnięcie startu tury anuluje jej transakcje.
 > Zagadki: na razie zostają 4 (decyzja 29.11), bez INFLACJA i BELKI. Tekst zasad w scenariuszu nadal mówi o 6 punktach i maks. 1 500 zł.
 
 ## 1. Co to jest i po co

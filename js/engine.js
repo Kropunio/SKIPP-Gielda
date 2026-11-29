@@ -299,6 +299,31 @@ function sortEvents(events) {
 }
 
 /**
+ * Cofnięcia prowadzącego. Zdarzeń nie kasujemy — dopisujemy nowe, które unieważniają wcześniejsze:
+ *  - turn/undo_start: cofa start tury (razem z transakcjami i zmianami zegara z tej tury; zagadki i korekty zostają),
+ *  - turn/reopen: cofa zamknięcie tury (samo zdarzenie reopen ustawia potem zegar).
+ * Zwraca Set id unieważnionych zdarzeń.
+ */
+function voidedEvents(sorted) {
+  const voided = new Set();
+  for (let i = 0; i < sorted.length; i++) {
+    const ev = sorted[i];
+    const action = ev.type === 'turn' ? ev.payload?.action : null;
+    if (action !== 'undo_start' && action !== 'reopen') continue;
+    const target = action === 'reopen' ? 'close' : 'start';
+    let j = i - 1;
+    while (j >= 0 && (voided.has(sorted[j].id) || sorted[j].type !== 'turn' ||
+      sorted[j].payload?.action !== target || sorted[j].payload?.turn !== ev.payload.turn)) j--;
+    if (j < 0) continue;
+    voided.add(sorted[j].id);
+    if (action === 'undo_start') {
+      for (let k = j + 1; k < i; k++) if (sorted[k].type === 'trade' || sorted[k].type === 'turn') voided.add(sorted[k].id);
+    }
+  }
+  return voided;
+}
+
+/**
  * Deterministyczne odtworzenie stanu gry.
  * teams: [{ id, name }], events: [{ id, type, teamId, turn, at, payload }].
  * Zdarzenia niepoprawne (np. dwa telefony wydały tę samą gotówkę) są odrzucane — wynik w `results`.
@@ -310,6 +335,7 @@ export function replay(scenario, teams, events) {
     turn: 0,
     turnStartedAt: null,
     turnDuration: null,
+    pausedAt: null,
     teams: new Map(),
     results: new Map(),
     history: [],
@@ -322,8 +348,11 @@ export function replay(scenario, teams, events) {
 
   const result = (ev, ok, error) => st.results.set(ev.id, ok ? { ok: true } : { ok: false, error });
 
-  for (const ev of sortEvents(events)) {
+  const sorted = sortEvents(events);
+  const voided = voidedEvents(sorted);
+  for (const ev of sorted) {
     st.lastEventId = ev.id;
+    if (voided.has(ev.id)) { result(ev, false, 'Cofnięte przez prowadzącego.'); continue; }
     const p = ev.payload || {};
     if (ev.type === 'turn') {
       if (p.action === 'start') {
@@ -333,12 +362,22 @@ export function replay(scenario, teams, events) {
         st.turn = p.turn;
         st.turnStartedAt = ev.at;
         st.turnDuration = p.duration;
+        st.pausedAt = null;
+        result(ev, true);
+      } else if (p.action === 'clock' || p.action === 'reopen') {
+        if (st.phase !== PHASE.OPEN || p.turn !== st.turn) { result(ev, false, 'Nie ma otwartej tury.'); continue; }
+        st.turnStartedAt = p.startedAt;
+        st.turnDuration = p.duration;
+        st.pausedAt = p.pausedAt ?? null;
+        result(ev, true);
+      } else if (p.action === 'undo_start') {
         result(ev, true);
       } else if (p.action === 'close') {
         if (st.phase !== PHASE.OPEN || p.turn !== st.turn) { result(ev, false, 'Nie ma otwartej tury do zamknięcia.'); continue; }
         for (const t of st.teams.values()) settleTeam(scenario, t, st.turn, ev.at);
         st.phase = st.turn >= turns ? PHASE.FINISHED : PHASE.CLOSED;
         st.turnStartedAt = null;
+        st.pausedAt = null;
         st.history.push(snapshot(scenario, st, ev.at));
         result(ev, true);
       } else result(ev, false, 'Nieznana akcja tury.');
@@ -455,16 +494,19 @@ export function wealthSeries(scenario, st) {
 
 /**
  * Zegar tury. Długość miesiąca = długość tury / monthsPerTurn.
- * Zwraca { running, elapsed, remaining, expired, month, monthRemaining, monthLength, duration }.
+ * pausedAt: czas wstrzymania zegara (ms) albo null.
+ * Zwraca { running, paused, elapsed, remaining, expired, month, monthRemaining, monthLength, duration }.
  */
-export function turnClock(startedAt, durationSec, now, monthsPerTurn = 3) {
-  if (startedAt == null || !durationSec) return { running: false, elapsed: 0, remaining: 0, expired: false, month: 0, monthRemaining: 0, monthLength: 0, duration: 0 };
+export function turnClock(startedAt, durationSec, now, monthsPerTurn = 3, pausedAt = null) {
+  if (startedAt == null || !durationSec) return { running: false, paused: false, elapsed: 0, remaining: 0, expired: false, month: 0, monthRemaining: 0, monthLength: 0, duration: 0 };
+  if (pausedAt != null) now = pausedAt;
   const duration = durationSec * 1000;
   const elapsed = Math.min(duration, Math.max(0, now - startedAt));
   const monthLength = duration / monthsPerTurn;
   const month = Math.min(monthsPerTurn, Math.floor(elapsed / monthLength) + 1);
   return {
     running: true,
+    paused: pausedAt != null,
     elapsed,
     remaining: duration - elapsed,
     expired: now >= startedAt + duration,

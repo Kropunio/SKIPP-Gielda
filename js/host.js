@@ -123,6 +123,7 @@ function viewPanel() {
   const duration = g.testMode ? cfg.testTurnSeconds : cfg.turnSeconds;
   const canStart = (st.phase === PHASE.LOBBY || st.phase === PHASE.CLOSED) && nextTurn <= turns;
   const canClose = st.phase === PHASE.OPEN;
+  const paused = canClose && st.pausedAt != null;
   const td = st.turn ? s.turns[st.turn - 1] : null;
   const rk = ranking(s, st);
   const warnings = ctx.warnings.map((w) => `<li class="warn">${escapeHtml(w)}</li>`).join('');
@@ -138,7 +139,16 @@ function viewPanel() {
       </div>
     </div>
     <div class="row">
-      <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? '👁 Ranking odsłonięty — ukryj' : 'Odsłoń ranking'}</button>
+      <button class="${paused ? 'primary' : ''}" data-act="${paused ? 'resume' : 'pause'}" ${canClose ? '' : 'disabled'}>${paused ? '▶ Wznów zegar' : '⏸ Pauza'}</button>
+      <button data-act="time" data-sec="-60" ${canClose ? '' : 'disabled'}>−1 min</button>
+      <button data-act="time" data-sec="60" ${canClose ? '' : 'disabled'}>+1 min</button>
+      <button data-act="restart" ${canClose ? '' : 'disabled'}>↺ Zegar od nowa</button>
+    </div>
+    <div class="row">
+      <button class="danger" data-act="undo" ${st.phase === PHASE.LOBBY ? 'disabled' : ''}>↩ ${st.phase === PHASE.LOBBY ? 'Cofnij ostatni krok' : st.phase === PHASE.OPEN ? `Cofnij start tury ${st.turn}` : `Cofnij zamknięcie tury ${st.turn}`}</button>
+    </div>
+    <div class="row">
+      <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? '👁 Ranking widoczny — ukryj' : '👁 Pokaż ranking'}</button>
       <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'WŁ.' : 'wył.'}</button>
     </div>
     <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
@@ -195,7 +205,13 @@ function viewPanel() {
     const r = st.results.get(e.id);
     const p = e.payload || {};
     let what = '';
-    if (e.type === 'turn') what = p.action === 'start' ? `▶ start tury ${p.turn} (${p.duration} s)` : `■ koniec tury ${p.turn}`;
+    if (e.type === 'turn') {
+      what = p.action === 'start' ? `▶ start tury ${p.turn} (${p.duration} s)`
+        : p.action === 'close' ? `■ koniec tury ${p.turn}`
+        : p.action === 'undo_start' ? `↩ cofnięto start tury ${p.turn}`
+        : p.action === 'reopen' ? `↩ cofnięto zamknięcie tury ${p.turn}`
+        : `⏱ zegar tury ${p.turn}: ${p.pausedAt ? 'pauza' : 'biegnie'}, długość ${p.duration} s`;
+    }
     else if (e.type === 'trade') {
       const a = getAsset(s, p.asset);
       what = `${p.side === 'buy' ? 'kupno' : 'sprzedaż'} ${a ? a.name : p.asset}: ${a ? qtyLabel(a, p.qty) : p.qty}`;
@@ -229,12 +245,12 @@ function viewPanel() {
 function tick() {
   if (!ctx?.state || !ctx.scenario || !$('#hclk')) return;
   const st = ctx.state;
-  const c = turnClock(st.turnStartedAt, st.turnDuration, ctx.store.now(), ctx.scenario.config.monthsPerTurn);
+  const c = turnClock(st.turnStartedAt, st.turnDuration, ctx.store.now(), ctx.scenario.config.monthsPerTurn, st.pausedAt);
   if (st.phase === PHASE.OPEN && c.running) {
     $('#hclk').textContent = formatClock(c.remaining);
     $('#hclk').classList.toggle('down', c.expired);
     const td = ctx.scenario.turns[st.turn - 1];
-    $('#hmclk').textContent = c.expired ? 'Czas minął — handel zablokowany. Zamknij turę.' : `${td?.months[c.month - 1]?.name || 'Miesiąc'} (${c.month}/${ctx.scenario.config.monthsPerTurn}) · ${formatClock(c.monthRemaining)}`;
+    $('#hmclk').textContent = c.paused ? 'PAUZA — zegar stoi, handel zablokowany.' : c.expired ? 'Czas minął — handel zablokowany. Zamknij turę.' : `${td?.months[c.month - 1]?.name || 'Miesiąc'} (${c.month}/${ctx.scenario.config.monthsPerTurn}) · ${formatClock(c.monthRemaining)}`;
   } else {
     $('#hclk').textContent = IDLE_CLOCK[st.phase] || '';
     $('#hmclk').textContent = '';
@@ -310,6 +326,25 @@ async function onClick(e) {
     const last = st.turn >= s.config.turns;
     if (!(await confirmDialog(`Zakończyć turę ${st.turn}?`, `Handel zostanie zablokowany, naliczona inflacja i odsetki, a wycena przejdzie na nowe ceny.${last ? ' To ostatnia tura — gra się zakończy.' : ''}`, 'Zakończ turę'))) return;
     await act(() => ctx.store.hostCloseTurn(pin), last ? 'Gra zakończona.' : `Tura ${st.turn} zamknięta.`);
+  } else if (a === 'pause' || a === 'resume') {
+    el.disabled = true;
+    await act(() => ctx.store.hostClock(pin, a), a === 'pause' ? 'Zegar wstrzymany.' : 'Zegar wznowiony.');
+  } else if (a === 'time') {
+    const sec = Number(el.dataset.sec);
+    await act(() => ctx.store.hostClock(pin, 'add', sec), sec > 0 ? 'Dodano minutę.' : 'Odjęto minutę.');
+  } else if (a === 'restart') {
+    const duration = g.testMode ? s.config.testTurnSeconds : s.config.turnSeconds;
+    if (!(await confirmDialog('Zegar od nowa', `Tura ${st.turn} dostanie znów pełne ${formatClock(duration * 1000)}. Transakcje zostają.`, 'Ustaw od nowa'))) return;
+    await act(() => ctx.store.hostClock(pin, 'restart', duration), 'Zegar ustawiony od nowa.');
+  } else if (a === 'undo') {
+    const t = st.turn;
+    const n = st.trades.filter((x) => x.ok && x.turn === t).length;
+    const open = st.phase === PHASE.OPEN;
+    const ok = open
+      ? await confirmDialog(`Cofnąć start tury ${t}?`, `Wrócisz do stanu sprzed startu. Transakcje z tej tury (${n}) zostaną anulowane; zagadki i korekty zostają. Gracze mogli już przeczytać newsy tej tury.`, 'Cofnij start', true)
+      : await confirmDialog(`Cofnąć zamknięcie tury ${t}?`, `Tura ${t} otworzy się z zatrzymanym zegarem i 2:00 do końca (zmienisz przyciskami ±1 min, potem „Wznów zegar”). Ceny, inflacja i odsetki wrócą do stanu sprzed zamknięcia. Uwaga: gracze mogli już zobaczyć nowe ceny.`, 'Cofnij zamknięcie', true);
+    if (!ok) return;
+    await act(() => ctx.store.hostUndo(pin, 120), open ? `Cofnięto start tury ${t}.` : `Tura ${t} znów otwarta (pauza).`);
   } else if (a === 'ranking') {
     await act(() => ctx.store.hostSetFlags(pin, { rankingVisible: !g.rankingVisible }), g.rankingVisible ? 'Ranking ukryty.' : 'Ranking odsłonięty.');
   } else if (a === 'testmode') {

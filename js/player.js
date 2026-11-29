@@ -52,8 +52,8 @@ function onUpdate(c) {
 
 const me = () => (session ? ctx.state.teams.get(session.teamId) : null);
 const nowMs = () => ctx.store.now();
-const clock = () => turnClock(ctx.state.turnStartedAt, ctx.state.turnDuration, nowMs(), ctx.scenario.config.monthsPerTurn);
-const tradingOpen = () => ctx.state.phase === PHASE.OPEN && !clock().expired;
+const clock = () => turnClock(ctx.state.turnStartedAt, ctx.state.turnDuration, nowMs(), ctx.scenario.config.monthsPerTurn, ctx.state.pausedAt);
+const tradingOpen = () => ctx.state.phase === PHASE.OPEN && !clock().expired && !clock().paused;
 
 // ------------------------------------------------------------------ render
 
@@ -121,11 +121,11 @@ function tick() {
     const months = ctx.scenario.config.monthsPerTurn;
     const td = ctx.scenario.turns[st.turn - 1];
     const mName = td?.months[c.month - 1]?.name || `Miesiąc ${c.month}`;
-    mclk.textContent = c.expired ? 'czas minął' : `${mName} (${c.month}/${months}) · ${formatClock(c.monthRemaining)}`;
+    mclk.textContent = c.paused ? 'zegar wstrzymany' : c.expired ? 'czas minął' : `${mName} (${c.month}/${months}) · ${formatClock(c.monthRemaining)}`;
     const ob = $('#openbanner');
     if (ob) {
-      ob.textContent = c.expired ? 'Czas tury minął — handel zablokowany, czekamy na prowadzącego.' : 'Handel otwarty';
-      ob.className = `banner ${c.expired ? 'closed' : 'open'}`;
+      ob.textContent = c.paused ? 'Gra wstrzymana — handel chwilowo zablokowany.' : c.expired ? 'Czas tury minął — handel zablokowany, czekamy na prowadzącego.' : 'Handel otwarty';
+      ob.className = `banner ${c.expired || c.paused ? 'closed' : 'open'}`;
     }
   } else {
     clk.textContent = IDLE_CLOCK[st.phase] || '';
@@ -250,6 +250,7 @@ function viewRynek() {
   const turnForRules = open ? st.turn : st.turn + 1;
   let html = '';
   if (!open) html += `<p class="banner closed">Handel jest zamknięty. ${st.phase === PHASE.LOBBY ? 'Poniżej kursy na start.' : 'Poniżej aktualne kursy.'}</p>`;
+  else if (clock().paused) html += '<p class="banner closed">Gra wstrzymana — handel chwilowo zablokowany.</p>';
   else if (clock().expired) html += '<p class="banner closed">Czas tury minął — handel zablokowany.</p>';
   // oferty specjalne dostępne w tej turze
   for (const a of s.assets) {
@@ -464,7 +465,7 @@ function openTrade(assetId) {
     go.className = `block ${side}`;
     const prev = $('#tprev', body);
     if (!tradingOpen()) {
-      prev.innerHTML = `<span class="err">${st.phase === PHASE.OPEN ? 'Czas tury minął — handel zablokowany.' : 'Handel jest teraz zamknięty.'}</span>`;
+      prev.innerHTML = `<span class="err">${st.phase !== PHASE.OPEN ? 'Handel jest teraz zamknięty.' : clock().paused ? 'Gra wstrzymana — handel chwilowo zablokowany.' : 'Czas tury minął — handel zablokowany.'}</span>`;
       go.disabled = true;
       return;
     }

@@ -11,6 +11,7 @@ Do gry na telefonach potrzebny jest darmowy projekt Supabase i GitHub Pages.
    dla `games` oraz `events`.
 3. **Nowy query** → wklej całą zawartość `supabase/migrations/002_hide_future_and_lockout.sql` → **Run**
    (kursy i newsy przyszłych tur ukryte w bazie, blokada zgadywania kodów, kody 6-cyfrowe; można uruchomić ponownie).
+   Potem tak samo `supabase/migrations/003_clock_and_undo.sql` (pauza, ±1 min, cofanie kroków; też można ponownie).
 4. W tym samym SQL Editorze zainicjalizuj grę i ustaw PIN prowadzącego (**min. 8 znaków**; zgadywanie PIN-u jest
    blokowane tylko przy logowaniu do panelu, więc PIN ma być długi i losowy):
 
@@ -71,6 +72,7 @@ createdb gielda_test
 psql -d gielda_test -c "create role anon nologin; create role authenticated nologin; create schema extensions; create publication supabase_realtime;"
 psql -d gielda_test -f supabase/migrations/001_init.sql
 psql -d gielda_test -f supabase/migrations/002_hide_future_and_lockout.sql
+psql -d gielda_test -f supabase/migrations/003_clock_and_undo.sql
 psql -d gielda_test -f supabase/tests/smoke.sql   # kończy się ROLLBACK
 ```
 

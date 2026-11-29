@@ -18,7 +18,7 @@ boot({ onUpdate: (c) => { ctx = c; render(); } }).then((c) => {
   setInterval(tick, 250);
 }).catch((e) => console.error(e));
 
-const clock = () => turnClock(ctx.state.turnStartedAt, ctx.state.turnDuration, ctx.store.now(), ctx.scenario.config.monthsPerTurn);
+const clock = () => turnClock(ctx.state.turnStartedAt, ctx.state.turnDuration, ctx.store.now(), ctx.scenario.config.monthsPerTurn, ctx.state.pausedAt);
 
 function slides() {
   const s = ctx.scenario;
@@ -135,7 +135,7 @@ function tick() {
     $('#tclock').classList.toggle('expired', c.expired);
     const td = ctx.scenario.turns[st.turn - 1];
     $('#mlbl').textContent = `${td?.months[c.month - 1]?.name || 'Miesiąc'} · ${c.month}/${ctx.scenario.config.monthsPerTurn}`;
-    $('#mval').textContent = c.expired ? 'koniec' : formatClock(c.monthRemaining);
+    $('#mval').textContent = c.paused ? 'PAUZA' : c.expired ? 'koniec' : formatClock(c.monthRemaining);
   } else {
     $('#tval').textContent = IDLE_CLOCK[st.phase] || '';
     $('#mlbl').textContent = PHASE_LABEL[st.phase] || '';

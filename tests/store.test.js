@@ -14,6 +14,75 @@ class MemStorage {
   removeItem(k) { this.m.delete(k); }
 }
 
+test('LocalStore: pauza, zmiana czasu i cofanie kroków', async () => {
+  const store = new LocalStore('undo', new MemStorage());
+  await store.init();
+  try {
+    await store.hostSetup('1234', 6);
+    await store.hostSyncScenario('1234', scenario);
+    const alfa = await store.hostCreateTeam('1234', 'Alfa');
+    const state = () => { const s = store.getSnapshot(); return replay(scenario, s.teams, s.events); };
+    const buy = () => store.teamTrade(alfa.id, alfa.code, { asset: 'idx', side: 'buy', qty: 10 });
+    const qty = () => state().teams.get(alfa.id).holdings.idx || 0;
+    await assert.rejects(store.hostUndo('1234'), /Nie ma czego/);
+    await assert.rejects(store.hostClock('1234', 'pause'), /otwartej/);
+
+    await store.hostStartTurn('1234', 600);
+    await buy();
+    await store.hostClock('1234', 'pause');
+    assert.ok(state().pausedAt);
+    await assert.rejects(buy(), /wstrzymana/);
+    await store.hostClock('1234', 'add', 60);
+    assert.equal(state().turnDuration, 660);
+    assert.ok(state().pausedAt, 'zmiana czasu nie zdejmuje pauzy');
+    await store.hostClock('1234', 'resume');
+    assert.equal(state().pausedAt, null);
+    await store.hostClock('1234', 'add', -60);
+    assert.equal(state().turnDuration, 600);
+    await store.hostClock('1234', 'restart', 480);
+    assert.equal(state().turnDuration, 480);
+    assert.equal(qty(), 10);
+
+    // cofnięcie startu tury 1 → lobby, transakcje z tury znikają
+    await store.hostUndo('1234');
+    assert.equal(state().phase, PHASE.LOBBY);
+    assert.equal(qty(), 0);
+    assert.equal(store.getSnapshot().game.turn, 0);
+
+    // zamknięcie i ponowne otwarcie: stan wraca co do grosza, można dalej handlować i zamknąć
+    await store.hostStartTurn('1234', 600);
+    await buy();
+    const cashBefore = state().teams.get(alfa.id).cash;
+    await store.hostCloseTurn('1234');
+    assert.notEqual(state().teams.get(alfa.id).cash, cashBefore, 'inflacja naliczona');
+    await store.hostUndo('1234', 120);
+    let st = state();
+    assert.equal(st.phase, PHASE.OPEN);
+    assert.equal(st.turn, 1);
+    assert.equal(st.turnDuration, 120);
+    assert.ok(st.pausedAt);
+    assert.equal(st.teams.get(alfa.id).cash, cashBefore);
+    assert.equal(st.history.length, 1);
+    await store.hostClock('1234', 'resume');
+    await buy();
+    await store.hostCloseTurn('1234');
+    assert.equal(qty(), 20);
+    assert.equal(state().history.length, 2, 'inflacja naliczona tylko raz');
+
+    // cofnięcie startu tury 2 → zamknięta tura 1, dalsze cofnięcie → otwarta tura 1
+    await store.hostStartTurn('1234', 600);
+    await store.hostUndo('1234');
+    assert.equal(state().phase, PHASE.CLOSED);
+    assert.equal(state().turn, 1);
+    await store.hostUndo('1234');
+    assert.equal(state().phase, PHASE.OPEN);
+    assert.equal(state().turn, 1);
+    assert.equal(qty(), 20);
+  } finally {
+    store.close();
+  }
+});
+
 test('LocalStore: przepływ gry i walidacja po stronie „serwera”', async () => {
   const storage = new MemStorage();
   const store = new LocalStore('test', storage);

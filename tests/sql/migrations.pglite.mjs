@@ -14,7 +14,10 @@ await db.exec(`create role anon nologin; create role authenticated nologin; crea
 await db.exec(readFileSync(new URL('supabase/migrations/001_init.sql', R), 'utf8'));
 await db.exec(readFileSync(new URL('supabase/migrations/002_hide_future_and_lockout.sql', R), 'utf8'));
 await db.exec(readFileSync(new URL('supabase/migrations/002_hide_future_and_lockout.sql', R), 'utf8')); // idempotencja
-console.log('migracje OK (2x 002)');
+const m003 = readFileSync(new URL('supabase/migrations/003_clock_and_undo.sql', R), 'utf8');
+await db.exec(m003);
+await db.exec(m003); // idempotencja
+console.log('migracje OK (2x 002, 2x 003)');
 
 const q = async (sql, params) => (await db.query(sql, params)).rows;
 const asAnon = async (fn) => { await db.exec('set role anon'); try { return await fn(); } finally { await db.exec('reset role'); } };
@@ -120,6 +123,48 @@ const sc3 = await val('get_scenario', { p_game: 't' });
 assert.equal(sc3.turns[0].summary, scenario.turns[0].summary ?? '');
 assert.ok(sc3.turns[1].news.length === scenario.turns[1].news.length);
 console.log('get_scenario po turze OK');
+
+// ---- 003: zegar i cofanie; stan liczony silnikiem z tych samych zdarzeń
+const { replay } = await import(R + 'js/engine.js');
+const host = { p_game: 't', p_pin: 'pinpin12' };
+const clk = (a, sec = 0) => rpc('host_clock', { ...host, p_action: a, p_seconds: sec });
+const undo = async () => (await rpc('host_undo', { ...host, p_seconds: 120 }))[0].host_undo;
+const game = async () => (await q(`select * from public.games where id='t'`))[0];
+const engineState = async () => {
+  const teams = await q(`select id, name from public.teams where game_id='t'`);
+  const evs = await q(`select id, type, team_id, turn, payload, created_at from public.events where game_id='t' order by id`);
+  return replay(scenario, teams, evs.map((e) => ({ id: Number(e.id), type: e.type, teamId: e.team_id, turn: e.turn, at: e.created_at.getTime(), payload: e.payload })));
+};
+const same = async () => {
+  const g = await game();
+  const st = await engineState();
+  assert.equal(st.phase, g.phase);
+  assert.equal(st.turn, g.turn);
+  assert.equal(st.pausedAt != null, g.paused_at != null);
+  if (g.phase === 'open') {
+    assert.equal(st.turnDuration, g.turn_duration);
+    assert.ok(Math.abs(st.turnStartedAt - g.turn_started_at.getTime()) <= 1, 'startedAt zgodny z bazą');
+  }
+};
+await q(`delete from private.team_fails`);
+await clk('pause'); await same();
+await assert.rejects(trade(team.code), /wstrzymana/);
+await assert.rejects(clk('pause'), /stoi/);
+// pauza zamraża eventy miesięcy: start 420 s temu, pauza ustawiona w 1. miesiącu
+await q(`update public.games set turn_started_at = now() - interval '420 seconds', paused_at = now() - interval '400 seconds' where id='t'`);
+assert.equal((await val('get_scenario', { p_game: 't' }))._reveal.month, 1);
+await clk('resume'); assert.equal((await val('get_scenario', { p_game: 't' }))._reveal.month, 1); await same();
+await clk('add', 60); assert.equal((await game()).turn_duration, 660); await same();
+await clk('add', -60); await same();
+await clk('restart', 480); assert.equal((await game()).turn_duration, 480); await same();
+assert.deepEqual(await undo(), { phase: 'closed', turn: 1 }); await same();   // cofnięty start tury 2
+assert.deepEqual(await undo(), { phase: 'open', turn: 1 }); await same();     // cofnięte zamknięcie tury 1
+assert.equal((await val('get_scenario', { p_game: 't' })).assets.find((a) => a.id === stock.id).prices[1], null, 'nowy kurs znów ukryty');
+await rpc('host_close_turn', host); assert.equal((await game()).paused_at, null); await same();
+await undo(); await undo(); assert.equal((await game()).phase, 'lobby'); await same();
+await assert.rejects(undo(), /czego/);
+await assert.rejects(rpc('host_undo', { p_game: 't', p_pin: 'zle', p_seconds: 120 }), /PIN/);
+console.log('003: zegar i cofanie OK');
 
 // ---- anon nie czyta game_secrets
 await assert.rejects(asAnon(() => q('select scenario from public.game_secrets')), /permission denied/);

@@ -6,6 +6,7 @@
 //   mode, label, init(), getSnapshot() → { game, teams, events }, subscribe(fn) → unsubscribe, now(), status
 //   hostSetup(pin)* hostCheck(pin) hostSyncScenario(pin, scenario) hostReset(pin, { keepTeams, testMode })
 //   hostCreateTeam(pin, name) → { id, name, code }  hostRegenCode(pin, teamId) → code  hostDeleteTeam(pin, teamId)
+//   hostClock(pin, 'add'|'pause'|'resume'|'restart', sekundy)  hostUndo(pin, sekundy) → { phase, turn }
 //   hostStartTurn(pin, duration) hostCloseTurn(pin) hostSetFlags(pin, { rankingVisible, testMode })
 //   hostAdjust(pin, teamId, amountGrosze, note)
 //   teamLogin(name, code) → { id, name }  teamTrade(teamId, code, { asset, side, qty })
@@ -13,7 +14,7 @@
 //   (* hostSetup tylko w LocalStore — w Supabase grę zakłada admin_init_game w SQL Editorze)
 //
 // Zdarzenie: { id: number, type, teamId, turn, at: ms, payload }.
-// Gra:       { id, phase, turn, totalTurns, turnStartedAt: ms|null, turnDuration, rankingVisible, testMode, rev }.
+// Gra:       { id, phase, turn, totalTurns, turnStartedAt: ms|null, turnDuration, pausedAt: ms|null, rankingVisible, testMode, rev }.
 
 import { CONFIG, isSupabaseConfigured } from './config.js';
 import { sha256Hex } from './sha256.js';
@@ -175,7 +176,7 @@ export class LocalStore extends BaseStore {
       this.assertHost(db, pin);
       db.events = [];
       if (!keepTeams) db.teams = [];
-      Object.assign(db.game, { phase: 'lobby', turn: 0, turnStartedAt: null, turnDuration: null, rankingVisible: false, testMode: !!testMode });
+      Object.assign(db.game, { phase: 'lobby', turn: 0, turnStartedAt: null, turnDuration: null, pausedAt: null, rankingVisible: false, testMode: !!testMode });
     });
   }
   async hostCreateTeam(pin, name) {
@@ -218,7 +219,7 @@ export class LocalStore extends BaseStore {
       if (turn > g.totalTurns) throw new StoreError('Wszystkie tury zostały rozegrane.');
       if (!Number.isInteger(duration) || duration < 5 || duration > 7200) throw new StoreError('Nieprawidłowa długość tury.');
       const ev = this.addEvent(db, { type: 'turn', turn, payload: { action: 'start', turn, duration } });
-      Object.assign(g, { phase: 'open', turn, turnStartedAt: ev.at, turnDuration: duration });
+      Object.assign(g, { phase: 'open', turn, turnStartedAt: ev.at, turnDuration: duration, pausedAt: null });
       return turn;
     });
   }
@@ -230,7 +231,61 @@ export class LocalStore extends BaseStore {
       this.addEvent(db, { type: 'turn', turn: g.turn, payload: { action: 'close', turn: g.turn } });
       g.phase = g.turn >= g.totalTurns ? 'finished' : 'closed';
       g.turnStartedAt = null;
+      g.pausedAt = null;
       return g.phase;
+    });
+  }
+  /** Sterowanie zegarem otwartej tury (to samo co SQL host_clock). */
+  async hostClock(pin, action, seconds = 0) {
+    return this.mutate((db) => {
+      this.assertHost(db, pin);
+      const g = db.game;
+      if (g.phase !== 'open') throw new StoreError('Nie ma otwartej tury.');
+      const now = Date.now();
+      let { turnStartedAt: startedAt, turnDuration: duration } = g;
+      let pausedAt = g.pausedAt ?? null;
+      const elapsed = Math.max(0, Math.ceil(((pausedAt ?? now) - startedAt) / 1000));
+      if (action === 'add') {
+        if (!Number.isInteger(seconds) || seconds === 0 || Math.abs(seconds) > 3600) throw new StoreError('Nieprawidłowa liczba sekund.');
+        // po upływie czasu „+1 min” ma dać pełną minutę od teraz
+        duration = seconds > 0 ? Math.max(duration, elapsed) + seconds : Math.max(duration + seconds, elapsed);
+      } else if (action === 'pause') {
+        if (pausedAt != null) throw new StoreError('Zegar już stoi.');
+        if (now >= startedAt + duration * 1000) throw new StoreError('Czas tury już minął.');
+        pausedAt = now;
+      } else if (action === 'resume') {
+        if (pausedAt == null) throw new StoreError('Zegar nie jest wstrzymany.');
+        startedAt += now - pausedAt;
+        pausedAt = null;
+      } else if (action === 'restart') {
+        if (seconds) duration = seconds;
+        startedAt = now;
+        pausedAt = null;
+      } else throw new StoreError('Nieznana akcja zegara.');
+      duration = Math.min(7200, Math.max(5, duration));
+      this.addEvent(db, { type: 'turn', turn: g.turn, payload: { action: 'clock', turn: g.turn, startedAt, duration, pausedAt } });
+      Object.assign(g, { turnStartedAt: startedAt, turnDuration: duration, pausedAt });
+    });
+  }
+  /**
+   * Cofnięcie ostatniego kroku (to samo co SQL host_undo): otwarta tura → anulowanie startu;
+   * zamknięta tura / koniec gry → ponowne otwarcie z wstrzymanym zegarem i podaną liczbą sekund do końca.
+   */
+  async hostUndo(pin, seconds = 120) {
+    return this.mutate((db) => {
+      this.assertHost(db, pin);
+      const g = db.game;
+      if (g.phase === 'lobby') throw new StoreError('Nie ma czego cofać.');
+      if (g.phase === 'open') {
+        this.addEvent(db, { type: 'turn', turn: g.turn, payload: { action: 'undo_start', turn: g.turn } });
+        Object.assign(g, { turn: g.turn - 1, phase: g.turn > 1 ? 'closed' : 'lobby', turnStartedAt: null, turnDuration: null, pausedAt: null });
+      } else {
+        if (!Number.isInteger(seconds) || seconds < 5 || seconds > 7200) throw new StoreError('Nieprawidłowa długość tury.');
+        const now = Date.now();
+        this.addEvent(db, { type: 'turn', turn: g.turn, payload: { action: 'reopen', turn: g.turn, startedAt: now, duration: seconds, pausedAt: now } });
+        Object.assign(g, { phase: 'open', turnStartedAt: now, turnDuration: seconds, pausedAt: now });
+      }
+      return { phase: g.phase, turn: g.turn };
     });
   }
   async hostSetFlags(pin, { rankingVisible, testMode } = {}) {
@@ -262,6 +317,7 @@ export class LocalStore extends BaseStore {
       this.assertTeam(db, teamId, code);
       const g = db.game;
       if (g.phase !== 'open') throw new StoreError('Handel jest teraz zamknięty.');
+      if (g.pausedAt != null) throw new StoreError('Gra wstrzymana — handel chwilowo zablokowany.');
       if (Date.now() > g.turnStartedAt + g.turnDuration * 1000 + GRACE_MS) throw new StoreError('Czas tury minął.');
       if (!ID_RE.test(String(asset))) throw new StoreError('Nieznane aktywo.');
       if (side !== 'buy' && side !== 'sell') throw new StoreError('Nieznany rodzaj transakcji.');
@@ -336,7 +392,7 @@ export class SupabaseStore extends BaseStore {
     return {
       id: r.id, phase: r.phase, turn: r.turn, totalTurns: r.total_turns,
       turnStartedAt: r.turn_started_at ? new Date(r.turn_started_at).getTime() : null,
-      turnDuration: r.turn_duration, rankingVisible: r.ranking_visible, testMode: r.test_mode, rev: Number(r.rev),
+      turnDuration: r.turn_duration, pausedAt: r.paused_at ? new Date(r.paused_at).getTime() : null, rankingVisible: r.ranking_visible, testMode: r.test_mode, rev: Number(r.rev),
     };
   }
   normEvent(r) {
@@ -465,6 +521,12 @@ export class SupabaseStore extends BaseStore {
   }
   async hostStartTurn(pin, duration) { return this.rpc('host_start_turn', { p_game: this.gameId, p_pin: pin, p_duration: duration }); }
   async hostCloseTurn(pin) { return this.rpc('host_close_turn', { p_game: this.gameId, p_pin: pin }); }
+  async hostClock(pin, action, seconds = 0) { return this.rpc('host_clock', { p_game: this.gameId, p_pin: pin, p_action: action, p_seconds: seconds }); }
+  async hostUndo(pin, seconds = 120) {
+    const r = await this.rpc('host_undo', { p_game: this.gameId, p_pin: pin, p_seconds: seconds });
+    await this.fullReload();
+    return r;
+  }
   async hostSetFlags(pin, { rankingVisible = null, testMode = null } = {}) {
     return this.rpc('host_set_flags', { p_game: this.gameId, p_pin: pin, p_ranking_visible: rankingVisible, p_test_mode: testMode });
   }
