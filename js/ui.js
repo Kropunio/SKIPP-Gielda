@@ -103,6 +103,7 @@ export function breakdownHtml(scenario, team, idx) {
     html += row(`Zysk/strata: ${escapeHtml(a.name)}<div class="muted small">${escapeHtml(detail)}</div>`, a.pl);
   }
   html += row('Dotacje za zagadki', b.puzzles);
+  if (b.hints) html += row('Zakupione podpowiedzi', b.hints);
   html += row('Korekty prowadzącego', b.adjustments);
   for (const adj of b.adjustmentsList) {
     html += `<tr class="sub"><td>${escapeHtml(adj.note || 'bez opisu')}</td><td class="num right">${escapeHtml(formatMoney(adj.amount, { sign: true }))}</td></tr>`;

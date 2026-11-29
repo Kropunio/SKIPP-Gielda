@@ -49,6 +49,8 @@ export function validateScenario(s, { partial = false } = {}) {
         err('config.positionLimitExemptTypes', `lista typów z: ${ASSET_TYPES.join(', ')}`);
     }
     if (!isNum(c.puzzleReward) || c.puzzleReward < 0 || !hasMax2Decimals(c.puzzleReward)) err('config.puzzleReward', 'kwota >= 0');
+    if (c.hintPrice !== undefined && (!isNum(c.hintPrice) || c.hintPrice < 0 || !hasMax2Decimals(c.hintPrice))) err('config.hintPrice', 'kwota >= 0 (0 = podpowiedzi wyłączone)');
+    if (c.hintsPerTurn !== undefined && (!isInt(c.hintsPerTurn) || c.hintsPerTurn < 1 || c.hintsPerTurn > 10)) err('config.hintsPerTurn', 'liczba całkowita 1–10');
     if (c.rankingPlannedTurns !== undefined && (!Array.isArray(c.rankingPlannedTurns) || c.rankingPlannedTurns.some((t) => !isInt(t))))
       err('config.rankingPlannedTurns', 'lista numerów tur');
   }

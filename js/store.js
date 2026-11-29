@@ -10,6 +10,7 @@
 //   hostAdjust(pin, teamId, amountGrosze, note)
 //   teamLogin(name, code) → { id, name }  teamTrade(teamId, code, { asset, side, qty })
 //   teamPuzzle(teamId, code, puzzleId, normalizedAnswer) → 'ok' | 'wrong' | 'already'
+//   teamHint(teamId, code, asset) → 'up' | 'down' | 'flat'   teamHints(teamId, code) → [{ eventId, turn, asset, direction }]
 //   (* hostSetup tylko w LocalStore — w Supabase grę zakłada admin_init_game w SQL Editorze)
 //
 // Zdarzenie: { id: number, type, teamId, turn, at: ms, payload }.
@@ -17,7 +18,7 @@
 
 import { CONFIG, isSupabaseConfigured } from './config.js';
 import { sha256Hex } from './sha256.js';
-import { puzzleHashes, GRACE_MS } from './engine.js';
+import { puzzleHashes, GRACE_MS, hintDirection } from './engine.js';
 
 const CODE_RE = /^\d{4,8}$/;
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
@@ -168,6 +169,12 @@ export class LocalStore extends BaseStore {
       this.assertHost(db, pin);
       db.game.totalTurns = scenario.config.turns;
       db.secrets.puzzles = scenarioPuzzleHashes(scenario);
+      // „ukryte” kursy drużyn do podpowiedzi (w trybie lokalnym i tak są w przeglądarce)
+      db.secrets.hints = {
+        price: scenario.config.hintPrice ?? 0,
+        perTurn: scenario.config.hintsPerTurn ?? 1,
+        prices: Object.fromEntries(scenario.assets.filter((a) => a.type === 'stock').map((a) => [a.id, a.prices])),
+      };
     });
   }
   async hostReset(pin, { keepTeams = true, testMode = false } = {}) {
@@ -284,6 +291,34 @@ export class LocalStore extends BaseStore {
       outcome = 'ok';
     });
     return outcome;
+  }
+  localHintDir(db, asset, turn) {
+    const prices = db.secrets.hints?.prices?.[asset];
+    return prices ? hintDirection({ prices }, turn) : null;
+  }
+  async teamHint(teamId, code, asset) {
+    return this.mutate((db) => {
+      this.assertTeam(db, teamId, code);
+      const g = db.game;
+      const h = db.secrets.hints;
+      if (!h || !(h.price > 0)) throw new StoreError('Podpowiedzi są w tej grze wyłączone.');
+      if (g.phase !== 'open') throw new StoreError('Podpowiedź można kupić tylko w trakcie tury.');
+      if (Date.now() > g.turnStartedAt + g.turnDuration * 1000 + GRACE_MS) throw new StoreError('Czas tury minął.');
+      const dir = this.localHintDir(db, asset, g.turn);
+      if (!dir) throw new StoreError('Podpowiedź dotyczy tylko drużyn.');
+      const mine = db.events.filter((e) => e.type === 'hint' && e.teamId === teamId && e.turn === g.turn);
+      if (mine.some((e) => e.payload.asset === asset)) throw new StoreError('Tę podpowiedź macie już w tej turze.');
+      if (mine.length >= h.perTurn) throw new StoreError(`Limit: ${h.perTurn} na turę.`);
+      this.addEvent(db, { type: 'hint', teamId, turn: g.turn, payload: { asset } });
+      return dir;
+    });
+  }
+  async teamHints(teamId, code) {
+    const db = this.read();
+    if (!db) return [];
+    this.assertTeam(db, teamId, code);
+    return db.events.filter((e) => e.type === 'hint' && e.teamId === teamId)
+      .map((e) => ({ eventId: e.id, turn: e.turn, asset: e.payload.asset, direction: this.localHintDir(db, e.payload.asset, e.turn) }));
   }
 }
 
@@ -490,6 +525,21 @@ export class SupabaseStore extends BaseStore {
     if (r === 'locked') throw new StoreError('Zbyt wiele błędnych prób kodu — odczekaj ok. 15 sekund.');
     if (r === 'denied') throw new StoreError('Nieprawidłowy zespół lub kod.');
     return r;
+  }
+  async teamHint(teamId, code, asset) {
+    const r = await this.rpc('team_hint', { p_game: this.gameId, p_team: teamId, p_code: code, p_asset: asset });
+    const msg = {
+      locked: 'Zbyt wiele błędnych prób kodu — odczekaj ok. 15 sekund.', denied: 'Nieprawidłowy zespół lub kod.',
+      limit: 'Wykorzystaliście limit podpowiedzi w tej turze.', already: 'Tę podpowiedź macie już w tej turze.',
+      off: 'Podpowiedzi są w tej grze wyłączone.',
+    }[r];
+    if (msg) throw new StoreError(msg);
+    return r;
+  }
+  async teamHints(teamId, code) {
+    const { data, error } = await this.sb.rpc('team_hints', { p_game: this.gameId, p_team: teamId, p_code: code });
+    if (error) throw new StoreError(error.message);
+    return (data || []).map((r) => ({ eventId: Number(r.event_id), turn: r.turn, asset: r.asset, direction: r.direction }));
   }
 }
 

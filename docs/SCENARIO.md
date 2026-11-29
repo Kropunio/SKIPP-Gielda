@@ -45,6 +45,8 @@ albo po prostu `npm test` (test „placeholderowy scenariusz jest poprawny” sp
 | `positionLimit` | ułamek (0, 1] | Maks. udział jednego aktywa w wartości portfela przy zakupie (`0.4` = 40%). Sprawdzany tylko przy kupnie: pozycja, która urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć. |
 | `positionLimitExemptTypes` | lista typów | Typy zwolnione z limitu; domyślnie `["cash"]`. Obligacje podlegają limitowi, chyba że dopiszesz `"bond"`. |
 | `puzzleReward` | kwota ≥ 0 | Domyślna dotacja za zagadkę (można nadpisać per zagadka). |
+| `hintPrice` | kwota ≥ 0 (opcjonalne) | Cena podpowiedzi (kierunek ▲/▼ kursu wybranej drużyny na koniec bieżącej tury). 0 lub brak = wyłączone. |
+| `hintsPerTurn` | liczba 1–10 (opcjonalne, domyślnie 1) | Ile podpowiedzi zespół może kupić w jednej turze (każda o innej drużynie). |
 | `rankingPlannedTurns` | lista numerów tur | Tylko przypomnienie w panelu, kiedy odsłonić ranking. |
 
 ## `assets` — lista aktywów

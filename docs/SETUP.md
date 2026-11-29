@@ -10,6 +10,7 @@ Do gry na telefonach potrzebny jest darmowy projekt Supabase i GitHub Pages.
    Migracja tworzy tabele `games`, `game_secrets`, `teams`, `events`, polityki RLS, funkcje RPC i włącza realtime
    dla `games` oraz `events`.
 3. **Nowy query** → wklej całą zawartość `supabase/migrations/002_hide_future_and_lockout.sql` → **Run**
+   Potem tak samo `supabase/migrations/003_hints.sql` (płatne podpowiedzi).
    (kursy i newsy przyszłych tur ukryte w bazie, blokada zgadywania kodów, kody 6-cyfrowe; można uruchomić ponownie).
 4. W tym samym SQL Editorze zainicjalizuj grę i ustaw PIN prowadzącego (**min. 8 znaków**; zgadywanie PIN-u jest
    blokowane tylko przy logowaniu do panelu, więc PIN ma być długi i losowy):

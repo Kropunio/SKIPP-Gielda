@@ -58,7 +58,7 @@ export function portfoliosCsv(scenario, st) {
   return toCsv(rows);
 }
 
-/** Wszystkie operacje zespołów: transakcje (także odrzucone), zagadki, korekty, inflacja, odsetki. */
+/** Wszystkie operacje zespołów: transakcje (także odrzucone), zagadki, podpowiedzi, korekty, inflacja, odsetki. */
 export function transactionsCsv(scenario, st) {
   const header = ['Lp', 'Czas', 'Tura', 'Zespół', 'Rodzaj', 'Aktywo', 'Kierunek', 'Ilość', 'Kurs', 'Kwota', 'Gotówka po', 'Status', 'Uwagi'];
   const rows = [header];
@@ -69,7 +69,7 @@ export function transactionsCsv(scenario, st) {
   for (const e of entries) {
     const a = e.asset ? getAsset(scenario, e.asset) : null;
     const unit = a && isUnitAsset(a);
-    const kind = { trade: 'transakcja', puzzle: 'zagadka', adjustment: 'korekta prowadzącego', inflation: 'inflacja', interest: 'odsetki' }[e.kind];
+    const kind = { trade: 'transakcja', puzzle: 'zagadka', adjustment: 'korekta prowadzącego', inflation: 'inflacja', interest: 'odsetki', hint: 'podpowiedź' }[e.kind];
     let note = e.error || '';
     if (e.kind === 'puzzle') note = (scenario.puzzles.find((p) => p.id === e.puzzle)?.title) || e.puzzle;
     if (e.kind === 'adjustment') note = e.note || '';

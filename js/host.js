@@ -200,6 +200,7 @@ function viewPanel() {
       const a = getAsset(s, p.asset);
       what = `${p.side === 'buy' ? 'kupno' : 'sprzedaż'} ${a ? a.name : p.asset}: ${a ? qtyLabel(a, p.qty) : p.qty}`;
     } else if (e.type === 'puzzle') what = `zagadka ${s.puzzles.find((z) => z.id === p.puzzle)?.title ?? p.puzzle}`;
+    else if (e.type === 'hint') what = `podpowiedź: ${getAsset(s, p.asset)?.name ?? p.asset}`;
     else if (e.type === 'adjustment') what = `korekta ${formatMoney(p.amount, { sign: true })} — ${p.note || ''}`;
     return `<tr><td class="small num">${escapeHtml(formatTime(e.at))}</td><td class="small">${e.turn ?? ''}</td><td>${e.teamId ? escapeHtml(teamName(e.teamId)) : '<span class="muted">prowadzący</span>'}</td>
       <td>${escapeHtml(what)}</td><td>${r?.ok ? '<span class="badge ok">OK</span>' : `<span class="badge bad" title="${escapeHtml(r?.error || '')}">odrzucone</span> <span class="small muted">${escapeHtml(r?.error || '')}</span>`}</td></tr>`;
