@@ -107,7 +107,8 @@ th { color: var(--faint); font-weight: 400; font-size: 13px; }
 td.num, th.num { text-align: right; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--card2); }
-tr.me td { background: var(--card2); box-shadow: inset 2px 0 0 var(--accent); }
+tr.me td { background: var(--card2); }
+tr.me td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
 
 dialog { border: 1px solid var(--line2); border-radius: var(--r-panel); background: var(--card); color: var(--text); padding: 0; width: min(560px, 96vw); max-height: 92vh; box-shadow: 0 16px 48px rgba(0, 0, 0, .4); }
 dialog::backdrop { background: rgba(8, 7, 6, .72); }
@@ -154,7 +155,7 @@ button.x:focus-visible { outline: 1px solid var(--line2); outline-offset: 0; }
 .banner.open::before { background: var(--up); }
 .bigvalue { font-family: var(--mono); font-size: 40px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 44px; margin: 8px 0; }
 
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--bg0); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--bg0); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 .tabs button { border: 0; border-radius: 0; background: transparent; color: var(--faint); flex-direction: column; gap: 4px; padding: 8px 0; min-height: 56px; font-size: 12px; line-height: 16px; font-weight: 400; }
 .tabs button:hover:not(:disabled) { background: transparent; color: var(--text); }
 .tabs button.on { color: var(--accent); }
@@ -191,6 +192,46 @@ button.x:focus-visible { outline: 1px solid var(--line2); outline-offset: 0; }
 .preview { background: var(--bg0); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 12px; margin: 12px 0; }
 .preview .line { display: flex; justify-content: space-between; padding: 4px 0; }
 .err { color: var(--down); font-weight: 500; }
+
+.tabs button.fresh::after { content: ''; position: absolute; top: 8px; left: calc(50% + 8px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.tabs button { position: relative; }
+
+@media (max-width: 360px) {
+  .app .tabs button { font-size: 10px; letter-spacing: -.01em; }
+}
+
+/* ranking u gracza */
+.ranking-card .place { font-family: var(--mono); color: var(--accent); }
+.ranking-card tr.me td { color: var(--accent); font-weight: 500; }
+.legend { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.legend .key { display: inline-block; width: 16px; height: 2px; background: var(--faint); }
+.legend .key.me { height: 4px; border-radius: 2px; background: var(--accent); }
+.legend .key:not(.me) { margin-left: 8px; }
+
+/* grafiki do zasad (Pomoc) */
+.viz h3 { margin: 24px 0 8px; }
+.viz h3:first-of-type { margin-top: 8px; }
+.viz-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; }
+.viz-steps li { counter-increment: step; position: relative; padding: 0 0 12px 40px; }
+.viz-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--card3); font-family: var(--mono); font-size: 13px; }
+.viz-steps li:not(:last-child)::after { content: ''; position: absolute; left: 14px; top: 32px; bottom: 4px; width: 1px; background: var(--line2); }
+.viz-steps li.hot::before { background: var(--accent); color: var(--accent-ink); }
+.viz-steps li:last-child { padding-bottom: 0; }
+.viz-steps span { display: block; color: var(--muted); font-size: 13px; line-height: 20px; }
+.viz-turns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; text-align: center; }
+.viz-turns div { background: var(--card3); border-radius: var(--r-tag); padding: 8px 0 4px; font-family: var(--mono); font-size: 12px; }
+.viz-turns div.show { background: var(--accent); color: var(--accent-ink); }
+.viz-turns div .ico { display: block; margin: 2px auto 0; }
+.viz-turns div:not(.show)::after { content: ''; display: block; height: 20px; }
+.viz-bar { position: relative; height: 12px; background: var(--bg0); border: 1px solid var(--line); border-radius: 6px; margin: 4px 0 8px; }
+.viz-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--up); }
+.viz-bar.over i { background: var(--accent); }
+.viz-bar b { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text); }
+.viz-risk { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: end; }
+.viz-risk i { display: block; border-radius: var(--r-tag); background: var(--card3); border-bottom: 2px solid var(--accent); }
+.viz-risk-top b { font-size: 12px; line-height: 16px; }
+.viz-risk-top span { font-size: 12px; line-height: 16px; color: var(--muted); }
+.viz-risk-top { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; align-items: start; margin-top: 8px; }
 
 /* ---------------------------------------------------------------- panel prowadzącego */
 .host { max-width: 1280px; margin: 0 auto; padding: 24px; }

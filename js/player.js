@@ -1,5 +1,6 @@
 // Ekran gracza (telefon). Zespół loguje się nazwą + 4-cyfrowym kodem; wiele telefonów na zespół.
 import { icon } from './icons.js';
+import { rulesVisualsHtml } from './help-visuals.js';
 import { boot } from './app.js';
 import {
   PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
@@ -12,6 +13,7 @@ import { $, text, toast, openDialog, confirmDialog, rerender, breakdownHtml, ran
 const root = document.getElementById('root');
 let ctx = null;
 let tab = 'portfel';
+let rankingSeen = false; // kropka na zakładce, dopóki zespół do niej nie zajrzy
 let session = null;
 let sessionKey = null;
 const pending = new Map(); // id zdarzenia → opis (czekamy na wynik replay)
@@ -27,6 +29,7 @@ const shortLabel = (label) => String(label || '').replace(/^Tura \d+ · /, '');
 const TABS = [
   ['portfel', 'wallet', 'Portfel'],
   ['rynek', 'market', 'Rynek'],
+  ['ranking', 'trophy', 'Ranking'], // widoczna tylko po odsłonięciu przez prowadzącego
   ['newsy', 'news', 'Newsy'],
   ['zagadki', 'puzzle', 'Zagadki'],
   ['dziennik', 'log', 'Dziennik'],
@@ -81,13 +84,24 @@ function render() {
     $('#main').addEventListener('click', onMainClick);
     $('#main').addEventListener('submit', onMainSubmit);
   }
+  syncRankingTab();
   for (const b of root.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
   syncHints();
   renderTop();
   const main = $('#main');
-  const views = { portfel: viewPortfel, rynek: viewRynek, newsy: viewNewsy, zagadki: viewZagadki, dziennik: viewDziennik, pomoc: viewPomoc };
+  const views = { portfel: viewPortfel, rynek: viewRynek, ranking: viewRanking, newsy: viewNewsy, zagadki: viewZagadki, dziennik: viewDziennik, pomoc: viewPomoc };
   rerender(main, views[tab]());
   lastExpired = clock().expired;
+}
+
+/** Zakładka „Ranking” pojawia się i znika razem z rankingiem na projektorze (ta sama flaga rankingVisible). */
+function syncRankingTab() {
+  const visible = !!ctx.game?.rankingVisible;
+  if (!visible) { rankingSeen = false; if (tab === 'ranking') tab = 'portfel'; }
+  if (tab === 'ranking') rankingSeen = true;
+  const b = root.querySelector('#tabs [data-tab=ranking]');
+  b.classList.toggle('hidden', !visible);
+  b.classList.toggle('fresh', visible && !rankingSeen);
 }
 
 function renderTop() {
@@ -234,9 +248,7 @@ function viewPortfel() {
     return `<tr><td><b>${escapeHtml(pos.asset.name)}</b><div class="muted small">${escapeHtml(qtyLabel(pos.asset, pos.qty))}${isUnitAsset(pos.asset) ? ` × ${escapeHtml(formatMoney(pos.price))}` : ''}</div></td>
       <td class="num">${escapeHtml(formatMoney(pos.value))}<div class="small ${signedClass(pl)}">${escapeHtml(formatMoney(pl, { sign: true }))}</div></td></tr>`;
   }).join('');
-  const rankingCard = ctx.game?.rankingVisible
-    ? `<section class="card accent" style="margin-bottom:12px"><h2>Ranking</h2>${rankingHtml(ranking(s, st), t.id)}</section>` : '';
-  return `${rankingCard}
+  return `
     <section class="card stack">
       <div class="muted small">Wartość portfela</div>
       <div class="bigvalue">${escapeHtml(formatMoney(p.total))}</div>
@@ -259,6 +271,25 @@ function viewPortfel() {
       <span class="muted small">${escapeHtml(ctx.store.label)}${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</span>
       <button class="ghost small" data-act="logout">Wyloguj</button>
     </div>`;
+}
+
+function viewRanking() {
+  const s = ctx.scenario;
+  const st = ctx.state;
+  const t = me();
+  const rows = ranking(s, st);
+  const mine = rows.find((r) => r.teamId === t.id);
+  return `
+    <section class="card ranking-card">
+      <h2>Ranking</h2>
+      ${mine ? `<p class="muted small">Wasze miejsce: <b class="place">${mine.rank} z ${rows.length}</b></p>` : ''}
+      ${rankingHtml(rows, t.id)}
+    </section>
+    <section class="card" style="margin-top:12px">
+      <h2>Wartość portfeli po turach (zł)</h2>
+      ${wealthChartSvg(wealthSeries(s, st), { highlightId: t.id, endLabels: 'short', startZl: startCapital(s) / 100, width: 360, height: 300 })}
+      <p class="legend small"><span class="key me"></span>Wy: ${escapeHtml(t.name)} <span class="key"></span><span class="muted">pozostałe zespoły</span></p>
+    </section>`;
 }
 
 function assetGroupKey(a) {
@@ -423,7 +454,8 @@ function viewDziennik() {
 function viewPomoc() {
   const s = ctx.scenario;
   const c = s.config;
-  let html = '<section class="card"><h2>Zasady</h2>';
+  let html = rulesVisualsHtml(s);
+  html += '<section class="card" style="margin-top:12px"><h2>Zasady</h2>';
   for (const r of s.rules) html += `<h3 style="margin-top:16px">${escapeHtml(r.title)}</h3><p>${text(r.body)}</p>`;
   html += `<h3 style="margin-top:16px">Liczby w tej grze</h3><ul class="small">
     <li>Kapitał startowy: ${escapeHtml(formatMoney(Math.round(c.startCapital * 100)))}</li>

@@ -152,7 +152,7 @@ function viewPanel() {
       <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? `${icon('eye')} Ranking odsłonięty — ukryj` : `${icon('eyeOff')} Odsłoń ranking`}</button>
       <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'wł.' : 'wył.'}</button>
     </div>
-    <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
+    <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Przycisk rankingu działa jednocześnie na projektorze i w telefonach (zakładka „Ranking”). Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
     ${warnings ? `<ul class="small">${warnings}</ul>` : ''}
   </section>`;
 
@@ -194,7 +194,7 @@ function viewPanel() {
       <td class="num">${solved}/${s.puzzles.length}</td><td class="num">${rejected || ''}</td><td class="num"><b>${escapeHtml(formatMoney(r.total))}</b></td></tr>`;
   }).join('');
   const portfolios = `<section class="card stack wide">
-    <div class="row between"><h2>Portfele zespołów</h2><span class="muted small">ranking ${g.rankingVisible ? 'widoczny dla graczy' : 'ukryty przed graczami'} · kliknij wiersz, by zobaczyć rozpiskę</span></div>
+    <div class="row between"><h2>Portfele zespołów</h2><span class="muted small">ranking ${g.rankingVisible ? 'widoczny na projektorze i w telefonach' : 'ukryty przed graczami'} · kliknij wiersz, by zobaczyć rozpiskę</span></div>
     <div class="scroll-x"><table><thead><tr><th>#</th><th>Zespół</th><th class="num">Gotówka</th><th>Pozycje</th><th class="num">Zagadki</th><th class="num">Odrzucone</th><th class="num">Wartość</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="7" class="muted">Brak zespołów.</td></tr>'}</tbody></table></div>
     <div class="row"><button data-act="csv-portfolios">${icon('download')} CSV: stan portfeli po turach</button><button data-act="csv-trades">${icon('download')} CSV: wszystkie transakcje</button></div>
@@ -348,7 +348,7 @@ async function onClick(e) {
     if (!ok) return;
     await act(() => ctx.store.hostUndo(pin, 120), open ? `Cofnięto start tury ${t}.` : `Tura ${t} znów otwarta (pauza).`);
   } else if (a === 'ranking') {
-    await act(() => ctx.store.hostSetFlags(pin, { rankingVisible: !g.rankingVisible }), g.rankingVisible ? 'Ranking ukryty.' : 'Ranking odsłonięty.');
+    await act(() => ctx.store.hostSetFlags(pin, { rankingVisible: !g.rankingVisible }), g.rankingVisible ? 'Ranking ukryty na projektorze i w telefonach.' : 'Ranking odsłonięty na projektorze i w telefonach.');
   } else if (a === 'testmode') {
     await act(() => ctx.store.hostSetFlags(pin, { testMode: !g.testMode }), `Tryb testowy ${g.testMode ? 'wyłączony' : 'włączony'} (dotyczy kolejnych tur).`);
   } else if (a === 'regen') {

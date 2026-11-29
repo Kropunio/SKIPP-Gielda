@@ -16,8 +16,9 @@ Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w s
 > - **Zagadki:** 6 punktów × 400 zł (PIRAMIDA, DYWERSYFIKACJA, PROCENT SKŁADANY, ETF, INFLACJA, BELKI). Treść tylko na kartach w terenie, w aplikacji
 >   samo pole na odpowiedź (pole `hint` zagadki nie jest już wyświetlane; opcjonalne `appText`). Zdjęcia przez Messengera odpadają.
 >   Karta „piramida” nie może powtarzać oferty Horyzontu (+40%, „gwarantowane”), bo zdradza ją przed T3.
-> - **Ranking u gracza:** na górze zakładki Portfel, gdy prowadzący go odsłoni.
-> - **Wygląd:** kierunek ustalony w `docs/DESIGN.md`, wdrożenie po makietach od Jędrzeja.
+> - **Ranking u gracza:** osobna zakładka „Ranking” (tabela + wykres wszystkich zespołów, własny wyróżniony). Ten sam przycisk w panelu pokazuje ją i ukrywa razem z rankingiem na projektorze (`rankingVisible`). Zastępuje kartę na górze Portfela.
+> - **Pomoc:** nad tekstem zasad są grafiki „Zasady w skrócie” (`js/help-visuals.js`, liczby ze scenariusza).
+> - **Wygląd:** kierunek w `docs/DESIGN.md`, wdrożony 29.11.
 > - Pomysły na kolejne płatne rzeczy (niewdrożone): przeciek newsa z następnej tury, wielkość zmiany kursu (droższa podpowiedź), ubezpieczenie pozycji.
 
 

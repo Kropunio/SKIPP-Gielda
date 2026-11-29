@@ -207,7 +207,7 @@ const fmtZl = (zl) => Math.round(zl).toLocaleString('pl-PL', { useGrouping: 'alw
  * Wykres wartości portfeli (zł) po turach; series = wealthSeries(...) (wartości w groszach).
  * teamIds: które zespoły rysować (gracz dostaje tylko swój — cudze wartości są ukryte do odsłonięcia rankingu);
  * highlightId: zespół wyróżniony grubą linią; endLabels: 'name' (nazwa + wartość przy końcu linii),
- * 'value' (tylko wartość), 'none'; startZl: linia kapitału startowego (przerywana).
+ * 'short' (sama nazwa, na wąski ekran), 'value' (tylko wartość), 'none'; startZl: linia kapitału startowego (przerywana).
  * Identyfikacja: legenda przy końcu linii (kolor + nazwa w kolorze tekstu), tooltip (<title>) na każdym punkcie.
  */
 export function wealthChartSvg(series, { width = 960, height = 360, teamIds = null, highlightId = null, endLabels = 'name', startZl = null } = {}) {
@@ -215,7 +215,7 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
   const labels = series.labels;
   const n = labels.length;
   const padL = 58;
-  const padR = endLabels === 'name' ? 190 : endLabels === 'value' ? 64 : 16;
+  const padR = endLabels === 'name' ? 190 : endLabels === 'short' ? 84 : endLabels === 'value' ? 64 : 16;
   const padT = 14, padB = 34;
   const W = width - padL - padR, H = height - padT - padB;
   const zl = (g) => (g == null ? null : g / 100);
@@ -248,7 +248,8 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
   const ends = [];
   const lastOf = (t) => [...t.values].reverse().find((g) => g != null) ?? -Infinity;
   const order = [...teams].sort((p, q) => lastOf(q) - lastOf(p)).map((t) => t.id);
-  teams.forEach((t) => {
+  const drawOrder = [...teams].sort((p, q) => (p.id === highlightId) - (q.id === highlightId));
+  drawOrder.forEach((t) => {
     const place = order.indexOf(t.id);
     const accented = highlightId != null ? t.id === highlightId : teams.length === 1 || place === 0;
     const color = accented ? ACCENT : NEUTRALS[Math.min(place, NEUTRALS.length - 1)];
@@ -276,6 +277,9 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
       if (endLabels === 'name') {
         s += `<line x1="${tx}" x2="${tx + 12}" y1="${e.y.toFixed(1)}" y2="${e.y.toFixed(1)}" stroke="${e.color}" stroke-width="3" stroke-linecap="round"/>`;
         s += `<text x="${tx + 17}" y="${ty}" fill="#efe9de" font-size="15" font-weight="${weight}">${escapeHtml(e.name)} ${fmtZl(e.g / 100)} zł</text>`;
+      } else if (endLabels === 'short') {
+        const short = e.name.length > 9 ? `${e.name.slice(0, 8)}…` : e.name;
+        s += `<text x="${tx}" y="${ty}" fill="${e.isHi ? ACCENT : '#aaa398'}" font-size="13" font-weight="${weight}">${escapeHtml(short)}</text>`;
       } else {
         s += `<text x="${tx}" y="${ty}" fill="#efe9de" font-size="14" font-weight="${weight}">${fmtZl(e.g / 100)} zł</text>`;
       }
