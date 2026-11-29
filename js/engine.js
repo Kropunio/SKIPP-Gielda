@@ -70,6 +70,11 @@ export function priceChange(asset, idx) {
 }
 
 export const canBuyInTurn = (asset, turn) => asset.type !== 'cash' && (!asset.buyTurns || asset.buyTurns.includes(turn));
+/**
+ * Czy aktywo pokazywać na listach. Oferta z `buyTurns` (np. fundusz „na chwilę”) pojawia się dopiero
+ * od startu pierwszej tury, w której można ją kupić — wcześniej byłby to spoiler.
+ */
+export const isListed = (asset, turn) => !asset.buyTurns?.length || turn >= Math.min(...asset.buyTurns);
 export const canSellInTurn = (asset, turn) => asset.type !== 'cash' && (!asset.sellTurns || asset.sellTurns.includes(turn));
 
 // ---------------------------------------------------------------- stan zespołu

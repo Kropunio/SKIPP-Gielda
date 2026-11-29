@@ -2,7 +2,7 @@
 import { boot } from './app.js';
 import {
   PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
-  canBuyInTurn, canSellInTurn, tradeCtx, turnClock, turnContent, ranking, normalizeAnswer, rateOf, cashAsset, valueOf,
+  canBuyInTurn, canSellInTurn, isListed, tradeCtx, turnClock, turnContent, ranking, normalizeAnswer, rateOf, cashAsset, valueOf,
   startCapital, wealthSeries,
 } from './engine.js';
 import { escapeHtml, formatMoney, formatPercent, formatClock, formatTime, formatInt, parseMoneyInput } from './format.js';
@@ -259,7 +259,7 @@ function viewRynek() {
     }
   }
   html += `<div class="card flat small">Gotówka: <b>${escapeHtml(formatMoney(t.cash))}</b> · limit: jedno aktywo maks. ${Math.round(s.config.positionLimit * 100)}% portfela</div>`;
-  const assets = s.assets.filter((a) => a.type !== 'cash').sort((a, b) => assetGroupKey(a).localeCompare(assetGroupKey(b)));
+  const assets = s.assets.filter((a) => a.type !== 'cash' && isListed(a, st.turn)).sort((a, b) => assetGroupKey(a).localeCompare(assetGroupKey(b)));
   let lastGroup = null;
   html += '<div class="asset-list">';
   for (const a of assets) {

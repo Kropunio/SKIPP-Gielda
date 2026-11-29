@@ -1,6 +1,6 @@
 // Ekran projektora (16:9): tura/kwartał, zegar tury i miesiąca, event miesiąca, newsy, kursy, wykres, ranking (gdy odsłonięty).
 import { boot } from './app.js';
-import { PHASE, turnClock, turnContent, ranking, wealthSeries, isUnitAsset, priceOf, priceChange, rateOf, getAsset, startCapital } from './engine.js';
+import { PHASE, turnClock, turnContent, ranking, wealthSeries, isUnitAsset, priceOf, priceChange, rateOf, getAsset, startCapital, isListed } from './engine.js';
 import { escapeHtml, formatMoney, formatClock, formatPercent } from './format.js';
 import { $, text, chartSvg, wealthChartSvg, rankingHtml, changeHtml, PHASE_LABEL, IDLE_CLOCK } from './ui.js';
 
@@ -77,7 +77,7 @@ function render() {
 
   // prawa kolumna: kursy + wykres / ranking
   const idx = st.priceIndex;
-  const rows = s.assets.filter((a) => a.type !== 'cash').map((a) => {
+  const rows = s.assets.filter((a) => a.type !== 'cash' && isListed(a, st.turn)).map((a) => {
     if (isUnitAsset(a)) {
       return `<div class="p ${a.type === 'index' ? 'idx' : ''}"><span class="n">${escapeHtml(a.name)}</span><span class="v">${escapeHtml(formatMoney(priceOf(a, idx)))}</span><span class="c">${changeHtml(priceChange(a, idx))}</span></div>`;
     }
@@ -112,6 +112,17 @@ function renderNews(force = false, animate = true) {
   box.innerHTML = `<h2>Newsy</h2><div class="slide${animate ? ' anim' : ''}"><span class="tag">${escapeHtml(n.tag || '')}</span>
     ${n.title ? `<div class="t">${escapeHtml(n.title)}</div>` : '<div style="height:1vh"></div>'}<p>${text(n.body)}</p>${n.why ? `<div class="why">${text(n.why)}</div>` : ''}</div>
     <div class="dots">${list.map((_, i) => `<span class="${i === slide % list.length ? 'on' : ''}"></span>`).join('')}</div>`;
+  fitSlide(box);
+}
+
+/** Długie teksty (np. podsumowanie kwartału) zmniejszamy, aż zmieszczą się w karcie nad kropkami. */
+function fitSlide(box) {
+  const el = box.querySelector('.slide');
+  const limit = box.getBoundingClientRect().bottom - window.innerHeight * 0.04;
+  for (let z = 100; z >= 55; z -= 3) {
+    el.style.zoom = z / 100;
+    if (el.getBoundingClientRect().bottom <= limit) return;
+  }
 }
 
 function tick() {

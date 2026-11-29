@@ -4,6 +4,10 @@ Ten plik zbiera cały kontekst projektu. Przeczytaj go w całości przed pracą.
 
 Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w sekcji 8).
 
+> **Zmiana 29.11 (ma pierwszeństwo przed sekcjami 3 i 4):** scenariusz z konspektu v7 ma **8 tur × 8 min**, ranking po turach 4 i 6 oraz na końcu, 6 drużyn i fundusz „Horyzont” (kupno tylko w T3, w aplikacji widoczny od T3).
+> Plik: `data/private/scenario.json` (poza repo, nie commitować). Wgrywa się go w panelu prowadzącego. Podpowiedzi prowadzący obsługuje ręcznie (potrącenie w panelu).
+> Zagadki: na razie zostają 4 (decyzja 29.11), bez INFLACJA i BELKI. Tekst zasad w scenariuszu nadal mówi o 6 punktach i maks. 1 500 zł.
+
 ## 1. Co to jest i po co
 
 - Gra edukacyjna o inwestowaniu „Giełda Hufca” na zbiórkę SKIPP (akademicy ZHP, dorośli studenci).

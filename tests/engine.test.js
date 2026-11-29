@@ -9,7 +9,7 @@ import { sha256Hex } from '../js/sha256.js';
 import { formatMoney, formatPercent, csvMoney, parseMoneyInput, formatClock, NBSP } from '../js/format.js';
 import {
   PHASE, replay, validateTrade, quoteTrade, maxBuyAmount, balanceBreakdown, ranking, turnClock, normalizeAnswer,
-  checkPuzzleAnswer, puzzleHashes, priceIndexFor, portfolioTotal, getAsset, tradeCtx, turnContent, toGrosze, priceChange,
+  checkPuzzleAnswer, puzzleHashes, isListed, priceIndexFor, portfolioTotal, getAsset, tradeCtx, turnContent, toGrosze, priceChange,
 } from '../js/engine.js';
 import { portfoliosCsv, transactionsCsv, BOM } from '../js/export.js';
 
@@ -265,6 +265,12 @@ describe('transakcje', () => {
     assert.equal(g.result(e4).ok, false);
     assert.equal(g.result(s4).ok, false);
     assertConsistent(g.state());
+  });
+
+  test('oferta z buyTurns jest na liście dopiero od swojej tury', () => {
+    const offer = { type: 'special', buyTurns: [3] };
+    assert.deepEqual([0, 1, 2, 3, 4].map((t) => isListed(offer, t)), [false, false, false, true, true]);
+    assert.ok(isListed({ type: 'stock' }, 0));
   });
 
   test('wycena zlecenia za kwotę i za ilość', () => {
