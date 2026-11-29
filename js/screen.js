@@ -2,6 +2,7 @@
 import { boot } from './app.js';
 import { PHASE, turnClock, turnContent, ranking, wealthSeries, isUnitAsset, priceOf, priceChange, rateOf, getAsset, startCapital, isListed } from './engine.js';
 import { escapeHtml, formatMoney, formatClock, formatPercent } from './format.js';
+import { fillText, turnTitle } from './scenario-text.js';
 import { $, text, chartSvg, wealthChartSvg, rankingHtml, changeHtml, PHASE_LABEL, IDLE_CLOCK } from './ui.js';
 
 const root = document.getElementById('root');
@@ -27,14 +28,14 @@ function slides() {
   const out = [];
   if (st.phase === PHASE.FINISHED) {
     const last = s.turns[s.turns.length - 1];
-    if (last.summary) out.push({ tag: `Podsumowanie: ${last.label}`, title: '', body: last.summary });
+    if (last.summary) out.push({ tag: `Podsumowanie: ${turnTitle(last)}`, title: '', body: fillText(last.summary, s) });
     return out;
   }
   const c = turnContent(s, st.turn);
-  if (c.previousSummary) out.push({ tag: `Podsumowanie: ${c.previousLabel}`, title: '', body: c.previousSummary });
+  if (c.previousSummary) out.push({ tag: `Podsumowanie: ${turnTitle(s.turns[st.turn - 2])}`, title: '', body: fillText(c.previousSummary, s) });
   for (const n of c.turnData?.news || []) {
     const tag = n.asset ? getAsset(s, n.asset)?.name : n.scope === 'global' ? 'Ogólne' : n.scope === 'biwak' ? 'Biwak' : 'News';
-    out.push({ tag, title: n.title, body: n.body, why: n.why });
+    out.push({ tag, title: fillText(n.title, s), body: fillText(n.body, s), why: n.why ? fillText(n.why, s) : '' });
   }
   return out;
 }
@@ -53,7 +54,7 @@ function render() {
   if (key !== lastKey) { slide = 0; slideAt = Date.now(); lastKey = key; fresh = true; }
 
   const sub = st.phase === PHASE.LOBBY ? `Start: ${formatMoney(startCapital(s))} na zespół · ${turns} kwartałów`
-    : st.phase === PHASE.FINISHED ? `${turns} kwartałów za nami` : `Tura ${st.turn}/${turns} · ${String(td?.label ?? '').replace(/^Tura \d+ · /, '')}`;
+    : st.phase === PHASE.FINISHED ? `${turns} kwartałów za nami` : `Tura ${st.turn}/${turns} · ${turnTitle(td)}`;
 
   const top = `<div class="s-top">
     <div><div class="s-title">${escapeHtml(s.meta.title)}</div><div class="s-sub"><span>${escapeHtml(sub)}</span><span id="sstate"></span></div></div>

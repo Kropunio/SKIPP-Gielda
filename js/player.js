@@ -1,6 +1,7 @@
 // Ekran gracza (telefon). Zespół loguje się nazwą + 4-cyfrowym kodem; wiele telefonów na zespół.
 import { icon } from './icons.js';
-import { rulesVisualsHtml } from './help-visuals.js';
+import { guideHtml, rulesVisualsHtml } from './help-visuals.js';
+import { fillText, turnTitle, periodName, profileOf } from './scenario-text.js';
 import { boot } from './app.js';
 import {
   PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
@@ -8,7 +9,7 @@ import {
   startCapital, wealthSeries, hintPrice, hintsPerTurn, hintsInTurn, hintEligible, validateHint,
 } from './engine.js';
 import { escapeHtml, formatMoney, formatPercent, formatClock, formatTime, formatInt, parseMoneyInput } from './format.js';
-import { $, text, toast, openDialog, confirmDialog, rerender, breakdownHtml, rankingHtml, changeHtml, money, signedClass, PHASE_LABEL, qtyLabel, IDLE_CLOCK, wealthChartSvg } from './ui.js';
+import { $, text, toast, openDialog, confirmDialog, rerender, breakdownHtml, rankingHtml, changeHtml, money, signedClass, PHASE_LABEL, qtyLabel, IDLE_CLOCK, wealthChartSvg, miniChartSvg } from './ui.js';
 
 const root = document.getElementById('root');
 let ctx = null;
@@ -24,15 +25,21 @@ let hintsFetching = false;
 const DIR_LABEL = { up: '▲ wzrośnie', down: '▼ spadnie', flat: 'bez zmian', '?': 'brak danych' };
 const DIR_CLASS = { up: 'up', down: 'down', flat: 'muted', '?': 'muted' };
 
-const shortLabel = (label) => String(label || '').replace(/^Tura \d+ · /, '');
+const openSections = new Set(); // rozwinięte sekcje (karty drużyn, instrukcja) — przetrwają odświeżenie widoku
+let newsTurn = null; // null = bieżąca tura
+let newsTurnSeen = 0;
+let scrollTarget = null; // id elementu, do którego przewinąć po narysowaniu widoku
+
+/** Tekst ze scenariusza z podstawionymi liczbami, gotowy do HTML. */
+const sc = (value) => text(fillText(value, ctx.scenario));
 
 const TABS = [
   ['portfel', 'wallet', 'Portfel'],
   ['rynek', 'market', 'Rynek'],
   ['ranking', 'trophy', 'Ranking'], // widoczna tylko po odsłonięciu przez prowadzącego
   ['newsy', 'news', 'Newsy'],
+  ['druzyny', 'team', 'Drużyny'],
   ['zagadki', 'puzzle', 'Zagadki'],
-  ['dziennik', 'log', 'Dziennik'],
   ['pomoc', 'help', 'Pomoc'],
 ];
 
@@ -72,7 +79,7 @@ function render() {
   if (session && !ctx.snapshot.teams.some((t) => t.id === session.teamId)) logout(false);
   if (!session) return renderLogin();
   if (!root.querySelector('.topbar')) {
-    root.innerHTML = `<header class="topbar" id="top"></header><main id="main"></main>
+    root.innerHTML = `<div class="timebar" aria-hidden="true"><i id="timefill"></i></div><header class="topbar" id="top"></header><main id="main"></main>
       <nav class="tabs" id="tabs">${TABS.map(([id, ico, label]) => `<button data-tab="${id}">${icon(ico, 20)}<span>${label}</span></button>`).join('')}</nav>`;
     $('#tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
@@ -81,16 +88,30 @@ function render() {
       window.scrollTo(0, 0);
       render();
     });
+    // „toggle” nie bąbelkuje, więc słuchamy w fazie przechwytywania
+    $('#main').addEventListener('toggle', (e) => {
+      const id = e.target.dataset?.sec;
+      if (!id || !e.target.isConnected) return;
+      if (e.target.open) openSections.add(id); else openSections.delete(id);
+    }, true);
     $('#main').addEventListener('click', onMainClick);
     $('#main').addEventListener('submit', onMainSubmit);
+    $('#main').addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('tr[data-asset]')) { e.preventDefault(); openTrade(e.target.dataset.asset); }
+    });
   }
   syncRankingTab();
-  for (const b of root.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  for (const b of root.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === (tab === 'dziennik' ? 'portfel' : tab));
   syncHints();
   renderTop();
   const main = $('#main');
-  const views = { portfel: viewPortfel, rynek: viewRynek, ranking: viewRanking, newsy: viewNewsy, zagadki: viewZagadki, dziennik: viewDziennik, pomoc: viewPomoc };
+  const views = { portfel: viewPortfel, rynek: viewRynek, ranking: viewRanking, newsy: viewNewsy, druzyny: viewDruzyny, zagadki: viewZagadki, dziennik: viewDziennik, pomoc: viewPomoc };
   rerender(main, views[tab]());
+  if (scrollTarget) {
+    const el = document.getElementById(scrollTarget);
+    scrollTarget = null;
+    if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - $('#top').offsetHeight - 12);
+  }
   lastExpired = clock().expired;
 }
 
@@ -112,7 +133,7 @@ function renderTop() {
   const td = st.turn ? ctx.scenario.turns[st.turn - 1] : null;
   let where = 'Przed startem gry';
   if (st.phase === PHASE.FINISHED) where = 'Koniec gry';
-  else if (td) where = `Tura ${st.turn}/${turns} · ${shortLabel(td.label)}`;
+  else if (td) where = `Tura ${st.turn}/${turns} · ${turnTitle(td)}`;
   let banner = '';
   if (st.phase === PHASE.LOBBY) banner = '<div class="banner closed">Czekamy na start gry. Handel ruszy, gdy prowadzący rozpocznie turę.</div>';
   else if (st.phase === PHASE.CLOSED) banner = '<div class="banner closed">Tura zamknięta — nowe ceny już obowiązują w wycenie. Czekamy na kolejną turę.</div>';
@@ -127,23 +148,39 @@ function renderTop() {
       <span>Portfel: <b class="value">${escapeHtml(formatMoney(total))}</b></span>
       <span class="muted">Gotówka: ${escapeHtml(formatMoney(t.cash))}</span>
     </div>
+    ${st.phase === PHASE.OPEN && td ? `<div class="monthbar" style="grid-template-columns:repeat(${td.months.length},1fr)">${td.months.map((m, i) => `<div><i></i><span>${escapeHtml(m.name || `Miesiąc ${i + 1}`)}</span></div>`).join('')}</div>` : ''}
     ${banner}`;
   tick();
+}
+
+/** Cienki pasek u góry (cała tura) i pasek miesięcy: wypełniają się od lewej do prawej, na pauzie stoją. */
+function paintTime(st, c) {
+  const open = st.phase === PHASE.OPEN && c.running;
+  const done = open ? c.elapsed / c.duration : st.phase === PHASE.LOBBY ? 0 : 1;
+  const fill = $('#timefill');
+  if (fill) {
+    fill.style.clipPath = `inset(0 ${((1 - done) * 100).toFixed(2)}% 0 0)`;
+    fill.parentElement.classList.toggle('idle', !open);
+  }
+  if (!open) return;
+  root.querySelectorAll('.monthbar > div').forEach((el, i) => {
+    const part = Math.max(0, Math.min(1, (c.elapsed - i * c.monthLength) / c.monthLength));
+    el.firstElementChild.style.width = `${(part * 100).toFixed(1)}%`;
+    el.classList.toggle('now', i + 1 === c.month);
+  });
 }
 
 function tick() {
   if (!ctx || !session || !$('#clk')) return;
   const st = ctx.state;
   const c = clock();
+  paintTime(st, c);
   const clk = $('#clk');
   const mclk = $('#mclk');
   if (st.phase === PHASE.OPEN && c.running) {
     clk.textContent = formatClock(c.remaining);
     clk.classList.toggle('expired', c.expired);
-    const months = ctx.scenario.config.monthsPerTurn;
-    const td = ctx.scenario.turns[st.turn - 1];
-    const mName = td?.months[c.month - 1]?.name || `Miesiąc ${c.month}`;
-    mclk.textContent = c.paused ? 'zegar wstrzymany' : c.expired ? 'czas minął' : `${mName} (${c.month}/${months}) · ${formatClock(c.monthRemaining)}`;
+    mclk.textContent = c.paused ? 'zegar wstrzymany' : c.expired ? 'czas minął' : 'do końca tury';
     const ob = $('#openbanner');
     if (ob) {
       ob.textContent = c.paused ? 'Gra wstrzymana — handel chwilowo zablokowany.' : c.expired ? 'Czas tury minął — handel zablokowany, czekamy na prowadzącego.' : 'Handel otwarty';
@@ -223,6 +260,8 @@ function currentHints() {
 
 function logout(rerenderNow = true) {
   hintDirs.clear();
+  openSections.clear();
+  newsTurn = null;
   session = null;
   localStorage.removeItem(sessionKey);
   root.innerHTML = '';
@@ -245,7 +284,7 @@ function viewPortfel() {
   const plOf = (id) => b.assets.find((a) => a.id === id)?.pl ?? 0;
   const rows = p.positions.map((pos) => {
     const pl = plOf(pos.asset.id);
-    return `<tr><td><b>${escapeHtml(pos.asset.name)}</b><div class="muted small">${escapeHtml(qtyLabel(pos.asset, pos.qty))}${isUnitAsset(pos.asset) ? ` × ${escapeHtml(formatMoney(pos.price))}` : ''}</div></td>
+    return `<tr class="clickable" data-asset="${escapeHtml(pos.asset.id)}" tabindex="0"><td><b>${escapeHtml(pos.asset.name)}</b> <span class="go">›</span><div class="muted small">${escapeHtml(qtyLabel(pos.asset, pos.qty))}${isUnitAsset(pos.asset) ? ` × ${escapeHtml(formatMoney(pos.price))}` : ''}</div></td>
       <td class="num">${escapeHtml(formatMoney(pos.value))}<div class="small ${signedClass(pl)}">${escapeHtml(formatMoney(pl, { sign: true }))}</div></td></tr>`;
   }).join('');
   return `
@@ -265,8 +304,9 @@ function viewPortfel() {
           <td class="num">${escapeHtml(formatMoney(t.cash))}</td></tr>
         ${rows || ''}
       </tbody></table>
-      ${p.positions.length ? '' : '<p class="muted small">Nie masz jeszcze żadnych aktywów — zajrzyj na Rynek.</p>'}
+      ${p.positions.length ? '<p class="muted small">Dotknij pozycję, żeby dokupić lub sprzedać.</p>' : '<p class="muted small">Nie masz jeszcze żadnych aktywów — zajrzyj na Rynek.</p>'}
     </section>
+    <button class="block" data-go="dziennik" style="margin-top:12px">${icon('log')} Dziennik zespołu</button>
     <div class="row between" style="margin-top:20px">
       <span class="muted small">${escapeHtml(ctx.store.label)}${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</span>
       <button class="ghost small" data-act="logout">Wyloguj</button>
@@ -312,7 +352,7 @@ function viewRynek() {
   // oferty specjalne dostępne w tej turze
   for (const a of s.assets) {
     if (a.offer && open && canBuyInTurn(a, st.turn)) {
-      html += `<section class="card accent stack" style="margin-bottom:12px"><span class="badge accent">Oferta</span><h2>${escapeHtml(a.offer.title)}</h2><p>${text(a.offer.body)}</p>
+      html += `<section class="card accent stack" style="margin-bottom:12px"><span class="badge accent">Oferta</span><h2>${escapeHtml(a.offer.title)}</h2><p>${sc(a.offer.body)}</p>
         <button class="primary block" data-asset="${escapeHtml(a.id)}">Zobacz: ${escapeHtml(a.name)}</button></section>`;
     }
   }
@@ -381,29 +421,54 @@ function viewNewsy() {
   const st = ctx.state;
   const s = ctx.scenario;
   if (st.phase === PHASE.LOBBY) return '<p class="muted center" style="margin-top:32px">Newsy pojawią się po starcie pierwszej tury.</p>';
-  const c = clock();
-  const month = st.phase === PHASE.OPEN ? c.month : null;
-  const content = turnContent(s, st.turn, month);
-  let html = '';
-  if (st.phase === PHASE.FINISHED) {
-    const last = s.turns[s.turns.length - 1];
-    if (last.summary) html += `<section class="card summary"><span class="badge">Podsumowanie · ${escapeHtml(last.label)}</span><p>${text(last.summary)}</p></section>`;
-  }
-  if (content.previousSummary) {
-    html += `<section class="card summary" style="margin-top:12px"><span class="badge">Podsumowanie · ${escapeHtml(content.previousLabel)}</span><p>${text(content.previousSummary)}</p></section>`;
-  }
+  if (st.turn !== newsTurnSeen) { newsTurnSeen = st.turn; if (!scrollTarget) newsTurn = null; } // nowa tura = pokaż ją
+  const turn = Math.min(newsTurn ?? st.turn, st.turn);
+  const current = turn === st.turn;
+  const month = current && st.phase === PHASE.OPEN ? clock().month : null;
+  const content = turnContent(s, turn, month);
+  const ended = turn < st.turn || st.phase === PHASE.FINISHED;
+  const summaryCard = (label, body) => `<section class="card summary" style="margin-top:12px"><span class="badge">Podsumowanie · ${escapeHtml(label)}</span><p>${sc(body)}</p></section>`;
+
+  let html = `<nav class="chips" aria-label="Wybierz turę">${Array.from({ length: st.turn }, (_, i) => {
+    const n = i + 1;
+    return `<button class="small ${n === turn ? 'on' : ''}" data-news-turn="${n}"><b>T${n}</b> ${escapeHtml(periodName(s.turns[i], { short: true }))}</button>`;
+  }).join('')}</nav>`;
+  html += `<h2 class="section-title">${current ? 'Teraz' : 'Archiwum'}: tura ${turn} · ${escapeHtml(turnTitle(content.turnData))}</h2>`;
+  if (ended && content.turnData?.summary) html += summaryCard(`jak skończyła się tura ${turn}`, content.turnData.summary);
   for (const m of [...content.monthEvents].reverse()) {
-    html += `<section class="card event" style="margin-top:12px"><span class="badge accent">${escapeHtml(m.name || `Miesiąc ${m.month}`)}</span><h3 style="margin-top:8px">${escapeHtml(m.event.title)}</h3><p>${text(m.event.body)}</p></section>`;
+    html += `<section class="card event" style="margin-top:12px"><span class="badge accent">${escapeHtml(m.name || `Miesiąc ${m.month}`)}</span><h3 style="margin-top:8px">${sc(m.event.title)}</h3><p>${sc(m.event.body)}</p></section>`;
   }
-  html += `<h2 class="section-title">Newsy: ${escapeHtml(shortLabel(content.turnData?.label))}</h2>`;
   const news = content.turnData?.news || [];
   if (!news.length) html += '<p class="muted">Brak newsów w tym kwartale.</p>';
-  for (const n of news) {
+  news.forEach((n, i) => {
     const tag = n.asset ? getAsset(s, n.asset)?.name : n.scope === 'global' ? 'Ogólne' : n.scope === 'biwak' ? 'Biwak' : '';
-    html += `<section class="card news" style="margin-top:12px">${tag ? `<span class="badge">${escapeHtml(tag)}</span>` : ''}
-      <h3 style="margin-top:8px">${escapeHtml(n.title)}</h3><p>${text(n.body)}</p>${n.why ? `<div class="why">${text(n.why)}</div>` : ''}</section>`;
-  }
+    html += `<section class="card news" id="news-${turn}-${i}" style="margin-top:12px">${tag ? `<span class="badge">${escapeHtml(tag)}</span>` : ''}
+      <h3 style="margin-top:8px">${sc(n.title)}</h3><p>${sc(n.body)}</p>${n.why ? `<div class="why">${sc(n.why)}</div>` : ''}</section>`;
+  });
+  if (current && st.phase !== PHASE.FINISHED && content.previousSummary) html += summaryCard(`poprzednia tura (${turn - 1})`, content.previousSummary);
   return html;
+}
+
+function viewDruzyny() {
+  const s = ctx.scenario;
+  const st = ctx.state;
+  const listed = s.assets.filter((a) => isListed(a, st.turn));
+  const card = (a) => {
+    const p = profileOf(fillText(a.description || '', s));
+    const id = `card-${a.id}`;
+    const held = a.type === 'cash' ? 0 : me().holdings[a.id] || 0;
+    return `<details class="card profile" id="${id}" data-sec="${id}" ${openSections.has(id) ? 'open' : ''}>
+      <summary><span><b>${escapeHtml(a.name)}</b>${p.intro ? `<span class="muted small">${escapeHtml(p.intro)}</span>` : ''}</span>${held ? '<span class="badge accent">macie</span>' : ''}</summary>
+      ${p.paragraphs.map((x) => `<p>${text(x)}</p>`).join('') || '<p class="muted">Brak opisu w scenariuszu.</p>'}
+      ${p.facts.length ? `<dl>${p.facts.map((f) => `<dt>${escapeHtml(f.label)}</dt><dd>${escapeHtml(f.value)}</dd>`).join('')}</dl>` : ''}
+      ${a.type === 'cash' ? '' : `<div class="row">${latestNews(a.id) ? `<button class="small" data-lastnews="${escapeHtml(a.id)}">Ostatni news</button>` : ''}<button class="small" data-asset="${escapeHtml(a.id)}">Kup lub sprzedaj</button></div>`}
+    </details>`;
+  };
+  const teams = listed.filter((a) => a.type === 'stock');
+  const others = listed.filter((a) => a.type !== 'stock');
+  return `<p class="muted small">Stałe informacje o drużynach i aktywach. Dotknij nazwę, żeby rozwinąć kartę.</p>
+    ${teams.length ? `<div class="group-title">Drużyny</div><div class="asset-list">${teams.map(card).join('')}</div>` : ''}
+    <div class="group-title">Pozostałe miejsca na pieniądze</div><div class="asset-list">${others.map(card).join('')}</div>`;
 }
 
 function viewZagadki() {
@@ -412,14 +477,18 @@ function viewZagadki() {
   const puzzles = s.puzzles || [];
   if (!puzzles.length) return '<p class="muted center">W tej grze nie ma zagadek.</p>';
   const solvedCount = puzzles.filter((p) => t.solved[p.id]).length;
-  let html = `<p class="muted">Rozwiązane: ${solvedCount}/${puzzles.length}. Treść zagadki jest na karcie w terenie, tutaj wpisujecie tylko odpowiedź. Każdy punkt daje dotację raz na zespół. Wielkość liter, polskie znaki i spacje nie mają znaczenia.</p>`;
+  const locked = ctx.state.phase === PHASE.LOBBY;
+  let html = locked
+    ? '<section class="card accent"><h2>Zagadki są jeszcze zablokowane</h2><p class="muted">Odblokują się po rozpoczęciu pierwszej tury.</p></section>'
+    : `<p class="muted">Rozwiązane: ${solvedCount}/${puzzles.length}.</p>`;
+  html += '<p class="muted small" style="margin-top:12px">Idziecie całym zespołem, punkty w dowolnej kolejności. Treść zagadki jest na karcie w terenie, tutaj wpisujecie odpowiedź pod numerem tego punktu. Każdy punkt daje dotację raz na zespół. Wielkość liter, polskie znaki i spacje nie mają znaczenia.</p>';
   for (const p of puzzles) {
     const reward = p.reward ?? s.config.puzzleReward;
     const solved = t.solved[p.id];
     html += `<form class="card stack" style="margin-top:12px" data-puzzle="${escapeHtml(p.id)}">
       <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent num'}">${solved ? 'rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
-      ${p.appText ? `<p class="muted">${text(p.appText)}</p>` : ''}
-      ${solved ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Odpowiedź z karty" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      ${p.appText ? `<p class="muted">${sc(p.appText)}</p>` : ''}
+      ${solved || locked ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Odpowiedź z karty" autocomplete="off" autocapitalize="off" spellcheck="false" required>
         <button type="submit">Sprawdź</button></div>`}
     </form>`;
   }
@@ -430,8 +499,9 @@ function viewDziennik() {
   const s = ctx.scenario;
   const t = me();
   const entries = [...t.log].reverse();
-  if (!entries.length) return '<p class="muted center" style="margin-top:32px">Dziennik jest pusty.</p>';
-  let html = '<section class="card"><h2>Dziennik zespołu</h2>';
+  const back = '<button class="small" data-go="portfel" style="margin-bottom:12px">‹ Portfel</button>';
+  if (!entries.length) return `${back}<p class="muted center" style="margin-top:32px">Dziennik jest pusty.</p>`;
+  let html = `${back}<section class="card"><h2>Dziennik zespołu</h2>`;
   for (const e of entries) {
     const a = e.asset ? getAsset(s, e.asset) : null;
     let what = '';
@@ -453,19 +523,15 @@ function viewDziennik() {
 
 function viewPomoc() {
   const s = ctx.scenario;
-  const c = s.config;
-  let html = rulesVisualsHtml(s);
+  let html = guideHtml(s, (id) => openSections.has(id));
+  html += rulesVisualsHtml(s);
   html += '<section class="card" style="margin-top:12px"><h2>Zasady</h2>';
-  for (const r of s.rules) html += `<h3 style="margin-top:16px">${escapeHtml(r.title)}</h3><p>${text(r.body)}</p>`;
-  html += `<h3 style="margin-top:16px">Liczby w tej grze</h3><ul class="small">
-    <li>Kapitał startowy: ${escapeHtml(formatMoney(Math.round(c.startCapital * 100)))}</li>
-    <li>Liczba tur (kwartałów): ${c.turns}, każda po ${c.monthsPerTurn} miesiące zegarowe</li>
-    <li>Limit pozycji: maks. ${Math.round(c.positionLimit * 100)}% wartości portfela w jednym aktywie (nie dotyczy gotówki). Sprawdzany tylko przy kupnie: jeśli pozycja urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć</li>
-    <li>Dotacja za punkt w terenie: ${escapeHtml(formatMoney(Math.round(c.puzzleReward * 100)))} (raz na zespół)</li>
-    ${hintPrice(s) > 0 ? `<li>Podpowiedź: ${escapeHtml(formatMoney(hintPrice(s)))}, maks. ${hintsPerTurn(s)} na turę</li>` : ''}</ul></section>`;
-  html += '<section class="card" style="margin-top:12px"><h2>Słowniczek</h2>';
-  for (const g of s.glossary) html += `<p><b>${escapeHtml(g.term)}</b> — ${text(g.definition)}</p>`;
+  for (const r of s.rules) html += `<h3 style="margin-top:16px">${sc(r.title)}</h3><p>${sc(r.body)}</p>`;
   html += '</section>';
+  const id = 'help-glossary';
+  html += `<details class="card fold" style="margin-top:12px" data-sec="${id}" ${openSections.has(id) ? 'open' : ''}><summary><b>Słowniczek</b></summary>`;
+  for (const g of s.glossary) html += `<p><b>${sc(g.term)}</b> — ${sc(g.definition)}</p>`;
+  html += '</details>';
   html += `<p class="muted small center" style="margin-top:16px">${escapeHtml(s.meta.title)}</p>`;
   return html;
 }
@@ -479,6 +545,17 @@ function onMainClick(e) {
     return;
   }
   if (act === 'logout') { logout(); return; }
+  const lastNewsBtn = e.target.closest('[data-lastnews]');
+  if (lastNewsBtn) { showLatestNews(lastNewsBtn.dataset.lastnews); return; }
+  const go = e.target.closest('[data-go]');
+  if (go) { goTo(go.dataset.go); return; }
+  const chip = e.target.closest('[data-news-turn]');
+  if (chip) {
+    const n = Number(chip.dataset.newsTurn);
+    newsTurn = n === ctx.state.turn ? null : n;
+    render();
+    return;
+  }
   const hintBtn = e.target.closest('[data-hint]');
   if (hintBtn) { buyHint(hintBtn.dataset.hint, hintBtn); return; }
   const assetBtn = e.target.closest('[data-asset]');
@@ -507,6 +584,7 @@ async function onMainSubmit(e) {
   if (!form) return;
   e.preventDefault();
   const id = form.dataset.puzzle;
+  if (ctx.state.phase === PHASE.LOBBY) { toast('Zagadki odblokują się po rozpoczęciu pierwszej tury.'); return; }
   const input = form.querySelector('input[name=answer]');
   const btn = form.querySelector('button');
   const normalized = normalizeAnswer(input.value);
@@ -524,6 +602,58 @@ async function onMainSubmit(e) {
   }
 }
 
+// ------------------------------------------------------------------ przejścia i historia cen
+
+function goTo(target) {
+  tab = target;
+  window.scrollTo(0, 0);
+  render();
+}
+
+function showCard(assetId) {
+  openSections.add(`card-${assetId}`);
+  scrollTarget = `card-${assetId}`;
+  tab = 'druzyny';
+  render();
+}
+
+/** Najnowszy rozegrany (lub trwający) news o aktywie: { turn, index } albo null. */
+function latestNews(assetId) {
+  for (let turn = ctx.state.turn; turn >= 1; turn--) {
+    const list = ctx.scenario.turns[turn - 1]?.news || [];
+    const index = list.findIndex((n) => n.asset === assetId);
+    if (index >= 0) return { turn, index };
+  }
+  return null;
+}
+
+function showLatestNews(assetId) {
+  const found = latestNews(assetId);
+  if (!found) return;
+  newsTurn = found.turn === ctx.state.turn ? null : found.turn;
+  scrollTarget = `news-${found.turn}-${found.index}`;
+  tab = 'newsy';
+  render();
+}
+
+/** Jak zmieniała się cena (albo oprocentowanie) do tej pory — tylko to, co już odsłonięte. */
+function priceHistoryHtml(a) {
+  const s = ctx.scenario;
+  const st = ctx.state;
+  if (!isUnitAsset(a)) {
+    const upTo = st.phase === PHASE.OPEN ? st.turn : Math.min(st.turn + 1, s.config.turns);
+    const rates = Array.from({ length: upTo }, (_, i) => rateOf(a, i + 1));
+    return `<p class="muted small">Oprocentowanie w kolejnych turach: ${rates.map((r, i) => `T${i + 1} ${escapeHtml(formatPercent(r, { sign: true }))}`).join(' · ')}</p>`;
+  }
+  const idx = st.priceIndex;
+  if (idx < 1) return `<p class="muted small">Cena na start: ${escapeHtml(formatMoney(priceOf(a, 0)))}. Wykres pojawi się po pierwszej turze.</p>`;
+  const values = Array.from({ length: idx + 1 }, (_, i) => priceOf(a, i));
+  const labels = values.map((_, i) => (i === 0 ? 'Start' : `po T${i}`));
+  const since = values[0] > 0 ? (values[idx] - values[0]) / values[0] : 0;
+  return `<p class="muted small">Od startu: <span class="num ${signedClass(since)}">${escapeHtml(formatPercent(since, { sign: true }))}</span> (${escapeHtml(formatMoney(values[0]))} → ${escapeHtml(formatMoney(values[idx]))})</p>
+    ${miniChartSvg(values, labels, { label: `Historia ceny: ${a.name}` })}`;
+}
+
 // ------------------------------------------------------------------ okno transakcji
 
 function openTrade(assetId) {
@@ -534,15 +664,19 @@ function openTrade(assetId) {
   let side = 'buy';
   let mode = 'amount';
   const d = openDialog(a.name, `
-    ${a.description ? `<p class="muted">${text(a.description)}</p>` : ''}
     <div class="preview" id="tinfo"></div>
+    <div id="thist"></div>
     <div class="seg" id="tside"><button type="button" data-side="buy" class="on buy">Kup</button><button type="button" data-side="sell">Sprzedaj</button></div>
     ${unit ? '<div class="seg" id="tmode" style="margin-top:8px"><button type="button" data-mode="amount" class="on">Za kwotę (zł)</button><button type="button" data-mode="qty">Ilość (szt.)</button></div>' : ''}
     <label for="tval" id="tlabel">Kwota (zł)</label>
     <input id="tval" inputmode="decimal" autocomplete="off" placeholder="0">
     <div class="qbtns"><button type="button" data-q="0.25">25%</button><button type="button" data-q="0.5">50%</button><button type="button" data-q="1">Max</button><button type="button" data-q="0">Wyczyść</button></div>
     <div class="preview" id="tprev"></div>
-    <button class="primary block" id="tgo">Kup</button>`, { onClose: () => { tradeDlg = null; } });
+    <button class="primary block" id="tgo">Kup</button>
+    <div class="tlinks">
+      <p class="muted small">Opis ${a.type === 'stock' ? 'drużyny' : 'tego aktywa'} znajdziesz w zakładce „Drużyny”${latestNews(a.id) ? ', a ostatni news w zakładce „Newsy”' : ''}.</p>
+      <div class="row"><button type="button" class="small" data-open="card">${a.type === 'stock' ? 'Karta drużyny' : 'Opis'}</button>${latestNews(a.id) ? '<button type="button" class="small" data-open="news">Ostatni news</button>' : ''}</div>
+    </div>`, { onClose: () => { tradeDlg = null; } });
   const body = d.body;
   const input = $('#tval', body);
 
@@ -565,6 +699,7 @@ function openTrade(assetId) {
     : `<div class="line"><span>Oprocentowanie</span><span class="num up">${escapeHtml(formatPercent(rateOf(a, st.phase === PHASE.OPEN ? st.turn : st.turn + 1), { sign: true }))} / kwartał</span></div>`}
       <div class="line"><span>Masz</span><span>${escapeHtml(qtyLabel(a, held))}${unit && held ? ` = ${escapeHtml(formatMoney(valueOf(a, held, idx)))}` : ''}</span></div>
       <div class="line"><span>Gotówka</span><span>${money(t.cash)}</span></div>`;
+    $('#thist', body).innerHTML = priceHistoryHtml(a);
     for (const b of body.querySelectorAll('#tside button')) b.className = b.dataset.side === side ? `on ${side}` : '';
     for (const b of body.querySelectorAll('#tmode button')) b.classList.toggle('on', b.dataset.mode === mode);
     $('#tlabel', body).textContent = unit && mode === 'qty' ? 'Ilość (szt.)' : 'Kwota (zł)';
@@ -605,6 +740,13 @@ function openTrade(assetId) {
   };
 
   body.addEventListener('click', (e) => {
+    const link = e.target.closest('[data-open]')?.dataset.open;
+    if (link) {
+      d.close();
+      if (link === 'card') showCard(a.id);
+      else showLatestNews(a.id);
+      return;
+    }
     const sb = e.target.closest('[data-side]');
     if (sb) { side = sb.dataset.side; update(); return; }
     const mb = e.target.closest('[data-mode]');
@@ -665,5 +807,4 @@ function openTrade(assetId) {
 
   tradeDlg = { update };
   update();
-  setTimeout(() => input.focus(), 50);
 }

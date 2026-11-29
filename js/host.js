@@ -1,9 +1,11 @@
 // Panel prowadzącego (PIN): gra, zespoły i kody, tury, ranking, korekty, podgląd portfeli, eksport CSV, reset.
 import { icon } from './icons.js';
 import { boot } from './app.js';
-import { PHASE, portfolio, ranking, turnClock, getAsset, isUnitAsset, balanceBreakdown } from './engine.js';
+import { PHASE, portfolio, ranking, turnClock, getAsset, isUnitAsset, balanceBreakdown, wealthSeries, startCapital } from './engine.js';
 import { escapeHtml, formatMoney, formatClock, formatTime, formatInt, parseMoneyInput } from './format.js';
-import { $, toast, openDialog, confirmDialog, rerender, breakdownHtml, rankingHtml, PHASE_LABEL, qtyLabel, IDLE_CLOCK } from './ui.js';
+import { $, toast, openDialog, confirmDialog, rerender, breakdownHtml, rankingHtml, PHASE_LABEL, qtyLabel, IDLE_CLOCK, wealthChartSvg } from './ui.js';
+import { autoStep, startTicker } from './autopilot.js';
+import { turnTitle, breakSeconds } from './scenario-text.js';
 import { portfoliosCsv, transactionsCsv } from './export.js';
 import { validateScenario } from './scenario.js';
 
@@ -12,15 +14,26 @@ let ctx = null;
 let pin = null;
 let pinKey, codesKey;
 let synced = false;
+// automat i kafelki rankingu: ustawienia tego urządzenia
+let autoKey, planKey;
+let autoSince = null; // ms od kiedy automat jest włączony; null = wyłączony
+let autoBusy = false;
+let autoRetryAt = 0;
+let wakeLock = null;
 
 boot({ onUpdate: () => render(), allowNoScenario: true }).then((c) => {
   ctx = c;
   pinKey = `gielda:pin:${ctx.store.gameId}`;
   codesKey = `gielda:codes:${ctx.store.gameId}`;
+  autoKey = `gielda:auto:${ctx.store.gameId}`;
+  planKey = `gielda:rankplan:${ctx.store.gameId}`;
   pin = sessionStorage.getItem(pinKey);
+  // po odświeżeniu karty automat zostaje włączony, ale odlicza od nowa
+  if (sessionStorage.getItem(autoKey) === '1') autoSince = ctx.store.now();
   render();
   if (pin) verifyPin(pin, true);
-  setInterval(tick, 500);
+  startTicker(() => { tick(); runAuto(); });
+  document.addEventListener('visibilitychange', () => { if (autoSince != null) keepAwake(true); });
   root.addEventListener('click', onClick);
   root.addEventListener('submit', onSubmit);
   root.addEventListener('change', onFile);
@@ -109,8 +122,10 @@ function viewUpload() {
     będą odsłaniane graczom dopiero wraz z postępem gry.</p>${uploadControl()}</section>`;
 }
 
+const templateLink = () => `<a class="btn" href="data/scenario.template.json" download="szablon-scenariusza.json">${icon('download')} Pobierz szablon scenariusza</a>`;
+
 function uploadControl() {
-  return `<label class="btn file-btn">${icon('upload')} Wybierz plik scenariusza (.json)
+  return `${templateLink()} <label class="btn file-btn">${icon('upload')} Wybierz plik scenariusza (.json)
     <input type="file" id="scfile" accept=".json,application/json" hidden></label>`;
 }
 
@@ -133,7 +148,7 @@ function viewPanel() {
   const control = `<section class="card stack">
     <div class="row between"><h2>Gra</h2><span class="badge ${st.phase === PHASE.OPEN ? 'ok' : 'warn'}">${escapeHtml(PHASE_LABEL[st.phase])}</span></div>
     <div class="row between">
-      <div><div class="muted small">${td ? `Tura ${st.turn}/${turns} · ${escapeHtml(td.label.replace(/^Tura \d+ · /, ''))}` : `0/${turns} tur`}</div><div class="bigclock" id="hclk"></div><div class="muted" id="hmclk"></div></div>
+      <div><div class="muted small">${td ? `Tura ${st.turn}/${turns} · ${escapeHtml(turnTitle(td))}` : `0/${turns} tur`}</div><div class="bigclock" id="hclk"></div><div class="muted" id="hmclk"></div></div>
       <div class="stack" style="min-width:220px">
         <button class="primary block" data-act="start" ${canStart ? '' : 'disabled'}>${icon('play')} Start tury ${nextTurn <= turns ? nextTurn : ''} (${formatClock(duration * 1000)})</button>
         <button class="block" data-act="close" ${canClose ? '' : 'disabled'}>${icon('stop')} Zakończ turę ${canClose ? st.turn : ''}</button>
@@ -148,11 +163,21 @@ function viewPanel() {
     <div class="row">
       <button class="danger" data-act="undo" ${st.phase === PHASE.LOBBY ? 'disabled' : ''}>${icon('undo')} ${st.phase === PHASE.LOBBY ? 'Cofnij ostatni krok' : st.phase === PHASE.OPEN ? `Cofnij start tury ${st.turn}` : `Cofnij zamknięcie tury ${st.turn}`}</button>
     </div>
+    <div class="auto-box">
+      <div class="row between"><div><b>Automatyczne tury</b><div class="muted small">Przerwa ${formatClock(breakLength() * 1000)}. Pierwszą turę startujesz sam. Włącz tylko na jednym urządzeniu, ta karta musi być otwarta.</div></div>
+        <button class="${autoSince != null ? 'primary' : ''}" data-act="auto">Auto: ${autoSince != null ? 'wł.' : 'wył.'}</button></div>
+      <div class="small auto-status" id="hauto"></div>
+    </div>
+    <div>
+      <b>Kiedy pokazać ranking</b>
+      <div class="plan-tiles">${Array.from({ length: turns }, (_, i) => planTile(String(i + 1), `T${i + 1}`, rankPlan().turns.includes(i + 1), st.turn === i + 1 && st.phase !== PHASE.FINISHED)).join('')}${planTile('end', 'Koniec', rankPlan().end, st.phase === PHASE.FINISHED)}</div>
+      <p class="muted small">Zaznaczona tura: ranking pokazuje się na jej starcie (projektor i telefony) i zostaje na przerwę po niej. Kafelki działają na urządzeniu, z którego startujesz tury.</p>
+    </div>
     <div class="row">
       <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? `${icon('eye')} Ranking odsłonięty — ukryj` : `${icon('eyeOff')} Odsłoń ranking`}</button>
       <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'wł.' : 'wył.'}</button>
     </div>
-    <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Przycisk rankingu działa jednocześnie na projektorze i w telefonach (zakładka „Ranking”). Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
+    <p class="muted small">Przyciskiem możesz w każdej chwili pokazać lub ukryć ranking. Po upływie czasu handel blokuje się sam; bez automatu turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
     ${warnings ? `<ul class="small">${warnings}</ul>` : ''}
   </section>`;
 
@@ -239,9 +264,10 @@ function viewPanel() {
     ? `<section class="card stack wide"><h2>Scenariusz</h2>
         <p class="muted small">Wgrany scenariusz: „${escapeHtml(s.meta.title)}”${s.meta.version ? ` · wersja ${escapeHtml(String(s.meta.version))}` : ''}. Przyszłe kursy i newsy są ukryte przed graczami do czasu odsłonięcia tury.
         Ponowne wgranie podmienia treść gry (id aktywów i zagadek zostaw bez zmian).</p>${uploadControl()}</section>`
-    : '';
+    : `<section class="card stack wide"><h2>Scenariusz</h2><p class="muted small">W trybie lokalnym gra czyta plik data/scenario.json.</p>${templateLink()}</section>`;
   return `${header()}<div class="host-grid">${control}${teamsCard}${portfolios}${adjustCard}
-    <section class="card stack"><h2>Ranking (podgląd)</h2>${rankingHtml(rk)}</section>${log}${scenarioCard}${danger}</div>`;
+    <section class="card stack"><h2>Ranking (podgląd)</h2><p class="muted small">Widzisz go zawsze, niezależnie od tego, czy jest odsłonięty.</p>${rankingHtml(rk)}
+      ${wealthChartSvg(wealthSeries(s, st), { width: 640, height: 320, endLabels: 'name', startZl: startCapital(s) / 100 })}</section>${log}${scenarioCard}${danger}</div>`;
 }
 
 function tick() {
@@ -257,6 +283,97 @@ function tick() {
     $('#hclk').textContent = IDLE_CLOCK[st.phase] || '';
     $('#hmclk').textContent = '';
   }
+  const status = $('#hauto');
+  if (status) {
+    const step = nextAutoStep();
+    const left = step ? Math.max(0, step.at - ctx.store.now()) : 0;
+    status.textContent = autoSince == null ? '' : ctx.store.status === 'offline' ? 'Brak połączenia — automat czeka. W razie czego steruj ręcznie.' : !step ? (st.phase === PHASE.LOBBY ? 'Włączony. Czeka na start pierwszej tury.' : st.pausedAt != null ? 'Włączony. Pauza wstrzymuje automat.' : 'Włączony.')
+      : step.action === 'close' ? `Tura ${step.turn} zamknie się sama za ${formatClock(left)}.` : `Tura ${step.turn} wystartuje sama za ${formatClock(left)}.`;
+  }
+}
+
+// ------------------------------------------------------------------ automat i kafelki rankingu
+
+/** Które tury pokazują ranking (na tym urządzeniu). Domyślnie z scenariusza + koniec gry. */
+function rankPlan() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(planKey));
+    if (saved && Array.isArray(saved.turns)) return { turns: saved.turns, end: !!saved.end };
+  } catch { /* brak lub zepsute ustawienia */ }
+  return { turns: [...(ctx.scenario?.config.rankingPlannedTurns || [])], end: true };
+}
+
+function planTile(key, label, on, current) {
+  return `<button type="button" class="tile ${on ? 'on' : ''} ${current ? 'current' : ''}" data-act="plan" data-plan="${key}" aria-pressed="${on}">${label}</button>`;
+}
+
+const showRanking = (visible) => ctx.store.hostSetFlags(pin, { rankingVisible: visible });
+
+function breakLength() {
+  const full = breakSeconds(ctx.scenario);
+  return ctx.game?.testMode ? Math.min(10, full) : full;
+}
+
+/** Start następnej tury + ustawienie rankingu zgodnie z kafelkami. */
+async function startTurn() {
+  const duration = ctx.game.testMode ? ctx.scenario.config.testTurnSeconds : ctx.scenario.config.turnSeconds;
+  const turn = await act(() => ctx.store.hostStartTurn(pin, duration), (t) => `Tura ${t} wystartowała.`);
+  if (turn === undefined) return false;
+  await act(() => showRanking(rankPlan().turns.includes(Number(turn))));
+  return true;
+}
+
+/** Zamknięcie tury; po ostatniej ranking zgodnie z kafelkiem „Koniec”. */
+async function closeTurn() {
+  const turn = ctx.state.turn;
+  const last = turn >= ctx.scenario.config.turns;
+  const ok = await act(async () => { await ctx.store.hostCloseTurn(pin); return true; }, last ? 'Gra zakończona.' : `Tura ${turn} zamknięta.`);
+  if (ok && last) await act(() => showRanking(rankPlan().end));
+  return !!ok;
+}
+
+function nextAutoStep() {
+  const st = ctx.state;
+  if (autoSince == null || !pin || !st || !ctx.scenario) return null;
+  const closeEvent = [...ctx.snapshot.events].reverse().find((e) => e.type === 'turn' && e.payload?.action === 'close' && e.payload.turn === st.turn);
+  return autoStep({
+    phase: st.phase, turn: st.turn, turns: ctx.scenario.config.turns, startedAt: st.turnStartedAt, duration: st.turnDuration,
+    pausedAt: st.pausedAt, closedAt: closeEvent?.at ?? null, enabledSince: autoSince, breakSec: breakLength(),
+  });
+}
+
+async function runAuto() {
+  if (autoBusy || !ctx || ctx.store.now() < autoRetryAt) return;
+  let step = nextAutoStep();
+  if (!step || ctx.store.now() < step.at) return;
+  autoBusy = true;
+  try {
+    // przed działaniem świeży stan z bazy: inne urządzenie mogło już coś zrobić
+    try { await ctx.store.incremental?.(); } catch { autoRetryAt = ctx.store.now() + 5000; return; }
+    const fresh = nextAutoStep();
+    if (!fresh || fresh.action !== step.action || fresh.turn !== step.turn || ctx.store.now() < fresh.at) return;
+    step = fresh;
+    const ok = step.action === 'close' ? await closeTurn() : await startTurn();
+    // po sukcesie chwila na dojście nowego stanu z bazy, po błędzie dłuższa przerwa przed kolejną próbą
+    autoRetryAt = ctx.store.now() + (ok ? 4000 : 10000);
+  } finally {
+    autoBusy = false;
+  }
+}
+
+function setAuto(on) {
+  autoSince = on ? ctx.store.now() : null;
+  autoRetryAt = 0;
+  if (on) sessionStorage.setItem(autoKey, '1'); else sessionStorage.removeItem(autoKey);
+  keepAwake(on);
+}
+
+/** Prosi przeglądarkę, żeby ekran laptopa nie gasł (nie wszędzie dostępne). */
+async function keepAwake(on) {
+  try {
+    if (!on) { await wakeLock?.release(); wakeLock = null; return; }
+    if (document.visibilityState === 'visible') wakeLock = await navigator.wakeLock?.request('screen');
+  } catch { /* przeglądarka odmówiła — trudno */ }
 }
 
 // ------------------------------------------------------------------ akcje
@@ -290,6 +407,7 @@ async function onSubmit(e) {
     const keepTeams = $('#rkeep').checked;
     const testMode = $('#rtest').checked;
     if (!(await confirmDialog('Reset gry', `Usunąć wszystkie transakcje, zagadki i korekty${keepTeams ? '' : ' oraz zespoły'}? Tego nie da się cofnąć. Najpierw możesz pobrać CSV.`, 'Resetuj', true))) return;
+    setAuto(false);
     await act(() => ctx.store.hostReset(pin, { keepTeams, testMode }), 'Gra zresetowana.');
     if (!keepTeams) localStorage.removeItem(codesKey);
   }
@@ -321,13 +439,30 @@ async function onClick(e) {
   const g = ctx.game;
   if (a === 'logout') { pin = null; sessionStorage.removeItem(pinKey); render(); }
   else if (a === 'start') {
-    const duration = g.testMode ? s.config.testTurnSeconds : s.config.turnSeconds;
     el.disabled = true;
-    await act(() => ctx.store.hostStartTurn(pin, duration), (t) => `Tura ${t} wystartowała.`);
+    await startTurn();
+  } else if (a === 'auto') {
+    setAuto(autoSince == null);
+    render();
+  } else if (a === 'plan') {
+    const plan = rankPlan();
+    const key = el.dataset.plan;
+    let on;
+    if (key === 'end') on = plan.end = !plan.end;
+    else {
+      const n = Number(key);
+      on = !plan.turns.includes(n);
+      plan.turns = on ? [...plan.turns, n] : plan.turns.filter((t) => t !== n);
+    }
+    localStorage.setItem(planKey, JSON.stringify(plan));
+    // kafelek bieżącej tury (albo „Koniec” po grze) działa od razu
+    const now = key === 'end' ? st.phase === PHASE.FINISHED : st.phase !== PHASE.FINISHED && st.turn === Number(key);
+    if (now) await act(() => showRanking(on), on ? 'Ranking odsłonięty na projektorze i w telefonach.' : 'Ranking ukryty.');
+    render();
   } else if (a === 'close') {
     const last = st.turn >= s.config.turns;
     if (!(await confirmDialog(`Zakończyć turę ${st.turn}?`, `Handel zostanie zablokowany, naliczona inflacja i odsetki, a wycena przejdzie na nowe ceny.${last ? ' To ostatnia tura — gra się zakończy.' : ''}`, 'Zakończ turę'))) return;
-    await act(() => ctx.store.hostCloseTurn(pin), last ? 'Gra zakończona.' : `Tura ${st.turn} zamknięta.`);
+    await closeTurn();
   } else if (a === 'pause' || a === 'resume') {
     el.disabled = true;
     await act(() => ctx.store.hostClock(pin, a), a === 'pause' ? 'Zegar wstrzymany.' : 'Zegar wznowiony.');
@@ -346,6 +481,7 @@ async function onClick(e) {
       ? await confirmDialog(`Cofnąć start tury ${t}?`, `Wrócisz do stanu sprzed startu. Transakcje z tej tury (${n}) zostaną anulowane; zagadki i korekty zostają. Gracze mogli już przeczytać newsy tej tury.`, 'Cofnij start', true)
       : await confirmDialog(`Cofnąć zamknięcie tury ${t}?`, `Tura ${t} otworzy się z zatrzymanym zegarem i 2:00 do końca (zmienisz przyciskami ±1 min, potem „Wznów zegar”). Ceny, inflacja i odsetki wrócą do stanu sprzed zamknięcia. Uwaga: gracze mogli już zobaczyć nowe ceny.`, 'Cofnij zamknięcie', true);
     if (!ok) return;
+    setAuto(false); // po cofnięciu automat sam nie rusza — włączasz go ponownie świadomie
     await act(() => ctx.store.hostUndo(pin, 120), open ? `Cofnięto start tury ${t}.` : `Tura ${t} znów otwarta (pauza).`);
   } else if (a === 'ranking') {
     await act(() => ctx.store.hostSetFlags(pin, { rankingVisible: !g.rankingVisible }), g.rankingVisible ? 'Ranking ukryty na projektorze i w telefonach.' : 'Ranking odsłonięty na projektorze i w telefonach.');
@@ -366,6 +502,7 @@ async function onClick(e) {
   else if (a === 'csv-trades') download(`gielda-transakcje-${stamp()}.csv`, transactionsCsv(s, st));
   else if (a === 'destroy') {
     if (!(await confirmDialog('Usuń grę', 'Usunąć grę (zespoły, zdarzenia, PIN) z tej przeglądarki?', 'Usuń', true))) return;
+    setAuto(false);
     await act(() => ctx.store.destroy(pin), 'Gra usunięta.');
     localStorage.removeItem(codesKey);
     pin = null; sessionStorage.removeItem(pinKey); synced = false; render();

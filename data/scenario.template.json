@@ -1,0 +1,71 @@
+{
+  "_instrukcja": {
+    "jak_uzywac": "Skopiuj plik, podmień treść i wgraj w panelu prowadzącego. Klucz _instrukcja można zostawić albo usunąć. Pełny opis pól: docs/SCENARIO.md.",
+    "tury": "config.turns = N. Wtedy lista turns ma N pozycji, rates ma N stóp, a prices ma N+1 kursów (ostatni to wycena końcowa).",
+    "czas": "turnSeconds = długość tury w sekundach, breakSeconds = przerwa przy automatycznych turach, testTurnSeconds = tura w trybie testowym.",
+    "ceny": "Każde aktywo może startować z inną ceną: to pierwsza liczba w prices. Gotówka i obligacje mają rates (ułamek: -0.015 = -1,5%).",
+    "karta_druzyny": "Pole description: pierwsza linia to krótka metryczka, potem pusty wiersz i opis, potem pusty wiersz i linie 'Etykieta: treść' (pokażą się jako tabelka).",
+    "zagadki": "Dowolna liczba pozycji w puzzles. Nagroda: config.puzzleReward, a dla pojedynczego punktu pole reward. Hasła w answers (przy wgrywaniu zamieniają się w skróty). Treść zagadki jest tylko na karcie w terenie.",
+    "ranking": "config.rankingPlannedTurns = tury domyślnie zaznaczone w panelu do pokazania rankingu.",
+    "znaczniki": "W zasadach, opisach i słowniczku: {kapital} {tury} {minuty_tury} {sekundy_przerwy} {limit} {limit_przyklad} {punkty} {nagroda} {nagroda_razem} {podpowiedz} {podpowiedzi_na_ture} {tury_rankingu}",
+    "uwaga": "Id aktywów i zagadek: małe litery, cyfry, _ lub -. Nie zmieniaj ich w trakcie gry."
+  },
+  "meta": { "title": "Giełda — nazwa gry", "subtitle": "Podtytuł na ekranie logowania", "version": "szablon-1" },
+  "config": {
+    "turns": 3,
+    "turnSeconds": 480,
+    "breakSeconds": 60,
+    "testTurnSeconds": 30,
+    "monthsPerTurn": 3,
+    "startCapital": 10000,
+    "positionLimit": 0.4,
+    "positionLimitExemptTypes": ["cash"],
+    "puzzleReward": 400,
+    "hintPrice": 300,
+    "hintsPerTurn": 2,
+    "rankingPlannedTurns": [2]
+  },
+  "assets": [
+    { "id": "cash", "type": "cash", "name": "Gotówka", "group": "Bezpieczne", "description": "Pieniądze, których nie inwestujecie. Inflacja co turę zmniejsza ich wartość.", "rates": [-0.015, -0.015, -0.015] },
+    { "id": "bond", "type": "bond", "name": "Obligacje", "ticker": "OBL", "group": "Bezpieczne", "description": "Pożyczacie pieniądze na stały procent.", "rates": [0.02, 0.02, 0.025] },
+    { "id": "idx", "type": "index", "name": "Indeks", "ticker": "IDX", "group": "Bezpieczne", "description": "Koszyk wszystkich drużyn w jednym zakupie.", "prices": [100, 104, 101, 109] },
+    { "id": "alfa", "type": "stock", "name": "Drużyna Alfa", "ticker": "ALFA", "group": "Drużyny", "description": "harcerska, od 2015 r., ok. 20 osób, kadra 3.\n\nKilka zdań o drużynie: czym się wyróżnia i z czym ma kłopot.\n\nMocne strony: wyjazdy\nSłabe strony: mała kadra\nSzanse: nowy sponsor\nZagrożenia: odejścia\nDoświadczenie: duże w terenie", "prices": [120, 132, 118.8, 130.68] },
+    { "id": "beta", "type": "stock", "name": "Drużyna Beta", "ticker": "BETA", "group": "Drużyny", "description": "wędrownicza, od 2020 r., ok. 12 osób, kadra 2.\n\nKilka zdań o drużynie.\n\nMocne strony: pomysły\nSłabe strony: dokumenty", "prices": [45, 49.5, 54.45, 49] }
+  ],
+  "turns": [
+    {
+      "turn": 1,
+      "label": "Tura 1 · Początek roku",
+      "news": [
+        { "asset": "alfa", "title": "Tytuł newsa o drużynie", "body": "Dwa lub trzy zdania o tym, co się dzieje. Bez zdradzania wyniku.", "why": "W tle: jedno zdanie, z czego to wynika." },
+        { "scope": "global", "title": "News ogólny", "body": "Co się dzieje w całym hufcu." }
+      ],
+      "summary": "Podsumowanie pokazywane po zakończeniu tej tury.",
+      "months": [{ "name": "Wrzesień", "event": null }, { "name": "Październik", "event": null }, { "name": "Listopad", "event": null }]
+    },
+    {
+      "turn": 2,
+      "label": "Tura 2 · Zima",
+      "news": [{ "asset": "beta", "title": "Drugi tytuł", "body": "Treść newsa." }],
+      "summary": "Podsumowanie tury 2.",
+      "months": [{ "name": "Grudzień", "event": null }, { "name": "Styczeń", "event": { "title": "Wydarzenie miesiąca", "body": "Pojawia się w trakcie tury." } }, { "name": "Luty", "event": null }]
+    },
+    {
+      "turn": 3,
+      "label": "Tura 3 · Wiosna",
+      "news": [{ "asset": "alfa", "title": "Trzeci tytuł", "body": "Treść newsa." }],
+      "summary": "Podsumowanie ostatniej tury.",
+      "months": [{ "name": "Marzec", "event": null }, { "name": "Kwiecień", "event": null }, { "name": "Maj", "event": null }]
+    }
+  ],
+  "puzzles": [
+    { "id": "p1", "title": "Punkt 1", "answers": ["przyklad"] },
+    { "id": "p2", "title": "Punkt 2", "answers": ["inne haslo"] }
+  ],
+  "rules": [
+    { "title": "Rytm gry", "body": "Liczba tur: {tury}, każda po {minuty_tury} min. Jedna tura to jeden kwartał. Ceny zmieniają się na końcu tury." },
+    { "title": "Teren", "body": "Idziecie całym zespołem na punkty, w dowolnej kolejności. Odpowiedzi wpisujecie w zakładce „Zagadki”. Każda poprawna to +{nagroda}, raz na zespół." },
+    { "title": "Limit w jednym aktywie", "body": "W jedno aktywo możecie włożyć najwyżej {limit} wartości portfela." }
+  ],
+  "glossary": [{ "term": "Inflacja", "definition": "Wzrost cen w czasie." }]
+}

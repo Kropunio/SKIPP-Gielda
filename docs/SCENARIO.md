@@ -149,3 +149,28 @@ co już odsłonięte:
 Tryb lokalny (`?store=local` albo puste klucze w `config.js`) używa pliku w repo bez ukrywania — to tylko test.
 **Nie commituj prawdziwego scenariusza** do publicznego repo: trzymaj go poza repo albo w `data/private/`.
 Hasła zagadek nigdy nie trafiają na serwer jawnie — panel wysyła tylko `answerHashes`.
+
+## Dodatki z 30.11
+
+**Szablon:** `data/scenario.template.json` — działający przykład na 3 tury (do pobrania w panelu prowadzącego).
+
+**Przerwa przy automatycznych turach:** `config.breakSeconds` (5–900 s, domyślnie 60). W trybie testowym najwyżej 10 s.
+
+**Ceny startowe:** pierwsza liczba w `prices`; każde aktywo może startować z inną.
+
+**Karta drużyny** powstaje z pola `description`: opcjonalnie jedna krótka linia (metryczka, do 90 znaków), pusty wiersz, akapity,
+pusty wiersz i co najmniej dwie linie `Etykieta: treść` (pokazują się jako tabelka). Etykieta: 3–28 znaków, bez kropki i dwukropka.
+
+**Miesiące:** nazwy z `turns[].months[].name` są używane w nagłówkach i archiwum newsów („Grudzień–Luty”).
+Rzymski zakres w `label` (np. `XII–II`) jest wtedy pomijany.
+
+**Znaczniki** w zasadach, newsach, podsumowaniach, opisach, ofercie i słowniczku:
+
+| Znacznik | Wartość |
+|---|---|
+| `{kapital}` | kapitał startowy |
+| `{tury}`, `{minuty_tury}`, `{sekundy_przerwy}` | liczba tur, długość tury, przerwa |
+| `{limit}`, `{limit_przyklad}` | limit w jednym aktywie (procent i kwota przy kapitale startowym) |
+| `{punkty}`, `{nagroda}`, `{nagroda_razem}` | liczba zagadek, nagroda za punkt, suma |
+| `{podpowiedz}`, `{podpowiedzi_na_ture}` | cena i limit podpowiedzi |
+| `{tury_rankingu}` | tury z `rankingPlannedTurns`, np. „4. i 6.” |

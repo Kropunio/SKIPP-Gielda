@@ -289,6 +289,32 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
   return s;
 }
 
+/** Mały wykres jednej wartości w czasie (historia ceny w oknie transakcji); values w groszach. */
+export function miniChartSvg(values, labels, { width = 340, height = 144, label = 'Historia ceny' } = {}) {
+  const padL = 8, padR = 8, padT = 20, padB = 38;
+  const W = width - padL - padR, H = height - padT - padB;
+  const lo = Math.min(...values), hi = Math.max(...values);
+  const span = Math.max(hi - lo, 1);
+  const x = (i) => padL + 14 + (i / Math.max(1, values.length - 1)) * (W - 28);
+  const y = (v) => (hi === lo ? padT + H / 2 : padT + H - ((v - lo) / span) * H);
+  let s = `<svg viewBox="0 0 ${width} ${height}" class="chart mini" role="img" aria-label="${escapeHtml(label)}">`;
+  s += `<line x1="${padL}" x2="${padL + W}" y1="${y(values[0]).toFixed(1)}" y2="${y(values[0]).toFixed(1)}" stroke="#8a847a" stroke-dasharray="4 4" stroke-width="1"/>`;
+  s += `<polyline points="${values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}" fill="none" stroke="${ACCENT}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  values.forEach((v, i) => {
+    s += `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3" fill="${ACCENT}"><title>${escapeHtml(labels[i])}: ${escapeHtml(formatMoney(v))}</title></circle>`;
+    s += `<text x="${x(i).toFixed(1)}" y="${height - 6}" fill="#aaa398" font-size="10" text-anchor="middle">${escapeHtml(labels[i])}</text>`;
+  });
+  // podpisy tylko przy najwyższej, najniższej i ostatniej cenie, żeby się nie zlewały
+  const marks = new Set([values.indexOf(hi), values.indexOf(lo), values.length - 1]);
+  for (const i of marks) {
+    const below = values[i] === lo && hi !== lo;
+    const anchor = i === 0 ? 'start' : i === values.length - 1 ? 'end' : 'middle';
+    const tx = i === 0 ? padL : i === values.length - 1 ? padL + W : x(i);
+    s += `<text x="${tx.toFixed(1)}" y="${(y(values[i]) + (below ? 13 : -7)).toFixed(1)}" fill="#efe9de" font-size="11" text-anchor="${anchor}">${escapeHtml(formatMoney(values[i], { noUnit: true }))}</text>`;
+  }
+  return `${s}</svg>`;
+}
+
 /** Krótki opis ilości: "12 szt." albo kwota dla obligacji. */
 export function qtyLabel(asset, qty) {
   return isUnitAsset(asset) ? `${formatInt(qty)} szt.` : formatMoney(qty);

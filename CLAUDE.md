@@ -19,6 +19,13 @@ Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w s
 > - **Ranking u gracza:** osobna zakładka „Ranking” (tabela + wykres wszystkich zespołów, własny wyróżniony). Ten sam przycisk w panelu pokazuje ją i ukrywa razem z rankingiem na projektorze (`rankingVisible`). Zastępuje kartę na górze Portfela.
 > - **Pomoc:** nad tekstem zasad są grafiki „Zasady w skrócie” (`js/help-visuals.js`, liczby ze scenariusza).
 > - **Wygląd:** kierunek w `docs/DESIGN.md`, wdrożony 29.11.
+>
+> **Zmiany 30.11 (mają pierwszeństwo przed wszystkim niżej):**
+> - Teren: cały zespół, punkty w dowolnej kolejności, bez Messengera i par. Liczba punktów i nagrody ze scenariusza (na grę: 6 × 400 zł). Zagadki w aplikacji odblokowują się od startu T1 (blokada tylko w UI, serwer jej nie sprawdza).
+> - Ranking: wyświetlany podczas tur 4 i 6 oraz na końcu. W panelu kafelki tur (+ „Koniec”) — ustawienie na urządzeniu (`localStorage`), stosowane przy starcie tury z tego urządzenia.
+> - Automatyczne tury (`js/autopilot.js`): przełącznik „Auto”, domyślnie wyłączony, przerwa `config.breakSeconds` (domyślnie 60). Nie startuje T1, czeka na pauzie, wyłącza się po cofnięciu i resecie. Karta panelu musi być otwarta; włączać na jednym urządzeniu.
+> - Gracz: pasek upływu tury u góry + pasek miesięcy, zakładka „Drużyny” (karty z `description`), Dziennik pod przyciskiem w Portfelu, archiwum newsów, instrukcja w Pomocy, okno handlu z historią ceny.
+> - Scenariusz: znaczniki w tekstach i szablon `data/scenario.template.json` (docs/SCENARIO.md). Plik gry sprzed zmian: `data/private/scenario.przed-30-11.json`.
 > - Pomysły na kolejne płatne rzeczy (niewdrożone): przeciek newsa z następnej tury, wielkość zmiany kursu (droższa podpowiedź), ubezpieczenie pozycji.
 
 

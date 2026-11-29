@@ -106,7 +106,7 @@ await phone.screenshot({ path: `${SHOTS}/player-zagadki.png`, fullPage: true });
 
 step('newsy, dziennik, pomoc');
 for (const t of ['newsy', 'dziennik', 'pomoc']) {
-  await phone.click(`[data-tab=${t}]`);
+  if (t === 'dziennik') { await phone.click('#tabs [data-tab=portfel]'); await phone.click('[data-go=dziennik]'); } else await phone.click(`#tabs [data-tab=${t}]`);
   await phone.screenshot({ path: `${SHOTS}/player-${t}.png`, fullPage: true });
 }
 const logText = await phone.textContent('#main');
