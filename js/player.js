@@ -22,6 +22,8 @@ let hintsFetching = false;
 const DIR_LABEL = { up: '▲ wzrośnie', down: '▼ spadnie', flat: 'bez zmian', '?': 'brak danych' };
 const DIR_CLASS = { up: 'up', down: 'down', flat: 'muted', '?': 'muted' };
 
+const shortLabel = (label) => String(label || '').replace(/^Tura \d+ · /, '');
+
 const TABS = [
   ['portfel', 'wallet', 'Portfel'],
   ['rynek', 'market', 'Rynek'],
@@ -96,18 +98,18 @@ function renderTop() {
   const td = st.turn ? ctx.scenario.turns[st.turn - 1] : null;
   let where = 'Przed startem gry';
   if (st.phase === PHASE.FINISHED) where = 'Koniec gry';
-  else if (td) where = `${td.label} · tura ${st.turn}/${turns}`;
+  else if (td) where = `Tura ${st.turn}/${turns} · ${shortLabel(td.label)}`;
   let banner = '';
   if (st.phase === PHASE.LOBBY) banner = '<div class="banner closed">Czekamy na start gry. Handel ruszy, gdy prowadzący rozpocznie turę.</div>';
   else if (st.phase === PHASE.CLOSED) banner = '<div class="banner closed">Tura zamknięta — nowe ceny już obowiązują w wycenie. Czekamy na kolejną turę.</div>';
   else if (st.phase === PHASE.FINISHED) banner = '<div class="banner closed">Gra zakończona. Dziękujemy!</div>';
   else banner = '<div class="banner open" id="openbanner">Handel otwarty</div>';
   $('#top').innerHTML = `
-    <div class="row between">
+    <div class="row between top-row">
       <div><div class="team">${escapeHtml(t.name)}</div><div class="muted small">${escapeHtml(where)}</div></div>
       <div class="right"><div class="clock" id="clk"></div><div class="muted small" id="mclk"></div></div>
     </div>
-    <div class="row between small" style="margin-top:.3rem">
+    <div class="row between small top-sum">
       <span>Portfel: <b class="value">${escapeHtml(formatMoney(total))}</b></span>
       <span class="muted">Gotówka: ${escapeHtml(formatMoney(t.cash))}</span>
     </div>
@@ -136,7 +138,7 @@ function tick() {
   } else {
     clk.textContent = IDLE_CLOCK[st.phase] || '';
     clk.classList.remove('expired');
-    mclk.textContent = PHASE_LABEL[st.phase] || '';
+    mclk.textContent = '';
   }
   if (lastExpired !== null && c.expired !== lastExpired) { lastExpired = c.expired; render(); tradeDlg?.update(); }
 }
@@ -160,7 +162,7 @@ function renderLogin() {
           <div><label for="lcode">Kod zespołu (6 cyfr)</label>
             <input id="lcode" data-keep="lcode" class="big" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required placeholder="••••••"></div>
           <button class="primary block" type="submit">Wejdź</button>`
-    : '<p class="muted">Prowadzący nie dodał jeszcze zespołów. Strona odświeży się sama.</p>'}
+    : ctx.game ? '<p class="muted">Prowadzący nie dodał jeszcze zespołów. Strona odświeży się sama.</p>' : ''}
         <p class="muted small">Cały zespół gra razem — możecie zalogować się na kilku telefonach tym samym kodem.</p>
       </form>
       <p class="muted small">${escapeHtml(ctx.store.label)}</p>
@@ -233,7 +235,7 @@ function viewPortfel() {
       <td class="num">${escapeHtml(formatMoney(pos.value))}<div class="small ${signedClass(pl)}">${escapeHtml(formatMoney(pl, { sign: true }))}</div></td></tr>`;
   }).join('');
   const rankingCard = ctx.game?.rankingVisible
-    ? `<section class="card accent" style="margin-bottom:.75rem"><h2>Ranking</h2>${rankingHtml(ranking(s, st), t.id)}</section>` : '';
+    ? `<section class="card accent" style="margin-bottom:12px"><h2>Ranking</h2>${rankingHtml(ranking(s, st), t.id)}</section>` : '';
   return `${rankingCard}
     <section class="card stack">
       <div class="muted small">Wartość portfela</div>
@@ -241,11 +243,11 @@ function viewPortfel() {
       <div class="${signedClass(diff)}">${escapeHtml(formatMoney(diff, { sign: true }))} (${escapeHtml(formatPercent(diff / start, { sign: true }))}) od startu</div>
       <button class="block" data-act="breakdown">Skąd się wzięło moje saldo?</button>
     </section>
-    <section class="card" style="margin-top:.75rem">
+    <section class="card" style="margin-top:12px">
       <div class="muted small">Historia wartości portfela</div>
       ${wealthChartSvg(wealthSeries(s, st), { teamIds: [t.id], highlightId: t.id, endLabels: 'value', startZl: start / 100, width: 360, height: 210 })}
     </section>
-    <section class="card" style="margin-top:.75rem">
+    <section class="card" style="margin-top:12px">
       <table><tbody>
         <tr><td><b>${escapeHtml(cashA.name)}</b><div class="muted small">gotówka · ${escapeHtml(formatPercent(rateOf(cashA, nextRateTurn), { sign: true }))} na koniec kwartału</div></td>
           <td class="num">${escapeHtml(formatMoney(t.cash))}</td></tr>
@@ -253,7 +255,7 @@ function viewPortfel() {
       </tbody></table>
       ${p.positions.length ? '' : '<p class="muted small">Nie masz jeszcze żadnych aktywów — zajrzyj na Rynek.</p>'}
     </section>
-    <div class="row between" style="margin-top:1.25rem">
+    <div class="row between" style="margin-top:20px">
       <span class="muted small">${escapeHtml(ctx.store.label)}${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</span>
       <button class="ghost small" data-act="logout">Wyloguj</button>
     </div>`;
@@ -276,13 +278,10 @@ function viewRynek() {
   const idx = st.priceIndex;
   const turnForRules = open ? st.turn : st.turn + 1;
   let html = '';
-  if (!open) html += `<p class="banner closed">Handel jest zamknięty. ${st.phase === PHASE.LOBBY ? 'Poniżej kursy na start.' : 'Poniżej aktualne kursy.'}</p>`;
-  else if (clock().paused) html += '<p class="banner closed">Gra wstrzymana — handel chwilowo zablokowany.</p>';
-  else if (clock().expired) html += '<p class="banner closed">Czas tury minął — handel zablokowany.</p>';
   // oferty specjalne dostępne w tej turze
   for (const a of s.assets) {
     if (a.offer && open && canBuyInTurn(a, st.turn)) {
-      html += `<section class="card accent stack" style="margin-bottom:.75rem"><span class="badge accent">Oferta</span><h2>${escapeHtml(a.offer.title)}</h2><p>${text(a.offer.body)}</p>
+      html += `<section class="card accent stack" style="margin-bottom:12px"><span class="badge accent">Oferta</span><h2>${escapeHtml(a.offer.title)}</h2><p>${text(a.offer.body)}</p>
         <button class="primary block" data-asset="${escapeHtml(a.id)}">Zobacz: ${escapeHtml(a.name)}</button></section>`;
     }
   }
@@ -340,7 +339,7 @@ function hintsCard() {
     const disabled = left <= 0 || t.cash < price;
     return `<button class="small" data-hint="${escapeHtml(a.id)}" ${disabled ? 'disabled' : ''}>${escapeHtml(a.name)}</button>`;
   }).join('');
-  return `<section class="card stack" style="margin-bottom:.75rem">
+  return `<section class="card stack" style="margin-bottom:12px">
     <div class="row between"><h2>Podpowiedź</h2><span class="muted small">${escapeHtml(formatMoney(price))} · zostało ${Math.max(0, left)}/${limit} w tej turze</span></div>
     <p class="muted small">Dowiecie się, czy kurs wybranej drużyny na koniec tej tury wzrośnie, czy spadnie. Bez wielkości zmiany. Podpowiedź jest zawsze prawdziwa.</p>
     <div class="hint-row">${buttons}</div>
@@ -350,28 +349,28 @@ function hintsCard() {
 function viewNewsy() {
   const st = ctx.state;
   const s = ctx.scenario;
-  if (st.phase === PHASE.LOBBY) return '<p class="muted center" style="margin-top:2rem">Newsy pojawią się po starcie pierwszej tury.</p>';
+  if (st.phase === PHASE.LOBBY) return '<p class="muted center" style="margin-top:32px">Newsy pojawią się po starcie pierwszej tury.</p>';
   const c = clock();
   const month = st.phase === PHASE.OPEN ? c.month : null;
   const content = turnContent(s, st.turn, month);
   let html = '';
   if (st.phase === PHASE.FINISHED) {
     const last = s.turns[s.turns.length - 1];
-    if (last.summary) html += `<section class="card summary"><span class="badge">Podsumowanie: ${escapeHtml(last.label)}</span><p>${text(last.summary)}</p></section>`;
+    if (last.summary) html += `<section class="card summary"><span class="badge">Podsumowanie · ${escapeHtml(last.label)}</span><p>${text(last.summary)}</p></section>`;
   }
   if (content.previousSummary) {
-    html += `<section class="card summary" style="margin-top:.75rem"><span class="badge">Podsumowanie: ${escapeHtml(content.previousLabel)}</span><p>${text(content.previousSummary)}</p></section>`;
+    html += `<section class="card summary" style="margin-top:12px"><span class="badge">Podsumowanie · ${escapeHtml(content.previousLabel)}</span><p>${text(content.previousSummary)}</p></section>`;
   }
   for (const m of [...content.monthEvents].reverse()) {
-    html += `<section class="card event" style="margin-top:.75rem"><span class="badge accent">${escapeHtml(m.name || `Miesiąc ${m.month}`)}</span><h3 style="margin-top:.5rem">${escapeHtml(m.event.title)}</h3><p>${text(m.event.body)}</p></section>`;
+    html += `<section class="card event" style="margin-top:12px"><span class="badge accent">${escapeHtml(m.name || `Miesiąc ${m.month}`)}</span><h3 style="margin-top:8px">${escapeHtml(m.event.title)}</h3><p>${text(m.event.body)}</p></section>`;
   }
-  html += `<h2 style="margin-top:1rem">Newsy: ${escapeHtml(content.turnData?.label || '')}</h2>`;
+  html += `<h2 class="section-title">Newsy: ${escapeHtml(shortLabel(content.turnData?.label))}</h2>`;
   const news = content.turnData?.news || [];
   if (!news.length) html += '<p class="muted">Brak newsów w tym kwartale.</p>';
   for (const n of news) {
     const tag = n.asset ? getAsset(s, n.asset)?.name : n.scope === 'global' ? 'Ogólne' : n.scope === 'biwak' ? 'Biwak' : '';
-    html += `<section class="card news" style="margin-top:.6rem">${tag ? `<span class="badge">${escapeHtml(tag)}</span>` : ''}
-      <h3 style="margin-top:.4rem">${escapeHtml(n.title)}</h3><p>${text(n.body)}</p>${n.why ? `<div class="why">${text(n.why)}</div>` : ''}</section>`;
+    html += `<section class="card news" style="margin-top:12px">${tag ? `<span class="badge">${escapeHtml(tag)}</span>` : ''}
+      <h3 style="margin-top:8px">${escapeHtml(n.title)}</h3><p>${text(n.body)}</p>${n.why ? `<div class="why">${text(n.why)}</div>` : ''}</section>`;
   }
   return html;
 }
@@ -386,11 +385,11 @@ function viewZagadki() {
   for (const p of puzzles) {
     const reward = p.reward ?? s.config.puzzleReward;
     const solved = t.solved[p.id];
-    html += `<form class="card stack" style="margin-top:.6rem" data-puzzle="${escapeHtml(p.id)}">
-      <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent'}">${solved ? 'rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
+    html += `<form class="card stack" style="margin-top:12px" data-puzzle="${escapeHtml(p.id)}">
+      <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent num'}">${solved ? 'rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
       ${p.appText ? `<p class="muted">${text(p.appText)}</p>` : ''}
       ${solved ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Odpowiedź z karty" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-        <button class="primary" type="submit">Sprawdź</button></div>`}
+        <button type="submit">Sprawdź</button></div>`}
     </form>`;
   }
   return html;
@@ -400,7 +399,7 @@ function viewDziennik() {
   const s = ctx.scenario;
   const t = me();
   const entries = [...t.log].reverse();
-  if (!entries.length) return '<p class="muted center" style="margin-top:2rem">Dziennik jest pusty.</p>';
+  if (!entries.length) return '<p class="muted center" style="margin-top:32px">Dziennik jest pusty.</p>';
   let html = '<section class="card"><h2>Dziennik zespołu</h2>';
   for (const e of entries) {
     const a = e.asset ? getAsset(s, e.asset) : null;
@@ -414,7 +413,7 @@ function viewDziennik() {
     else if (e.kind === 'adjustment') what = `Korekta prowadzącego${e.note ? `: ${e.note}` : ''}`;
     else if (e.kind === 'inflation') what = `Inflacja na gotówce (${formatPercent(e.rate, { sign: true })})`;
     else if (e.kind === 'interest') what = `Odsetki: ${a?.name ?? ''} (${formatPercent(e.rate, { sign: true })})`;
-    html += `<div class="log-item ${e.ok ? '' : 'rejected'}"><div class="what">${escapeHtml(what)}
+    html += `<div class="log-item ${e.ok ? '' : 'rejected'}"><div class="what"><span class="lbl">${escapeHtml(what)}</span>
       <div class="muted small">${e.at ? escapeHtml(formatTime(e.at)) : ''}${e.turn ? ` · tura ${e.turn}` : ''}${e.ok ? '' : ` · <span class="err">odrzucona: ${escapeHtml(e.error || '')}</span>`}</div></div>
       <div class="num ${e.ok ? signedClass(amount) : 'muted'}">${amount != null ? escapeHtml(formatMoney(amount, { sign: true })) : ''}</div></div>`;
   }
@@ -425,17 +424,17 @@ function viewPomoc() {
   const s = ctx.scenario;
   const c = s.config;
   let html = '<section class="card"><h2>Zasady</h2>';
-  for (const r of s.rules) html += `<h3 style="margin-top:.8rem">${escapeHtml(r.title)}</h3><p>${text(r.body)}</p>`;
-  html += `<h3 style="margin-top:.8rem">Liczby w tej grze</h3><ul class="small">
+  for (const r of s.rules) html += `<h3 style="margin-top:16px">${escapeHtml(r.title)}</h3><p>${text(r.body)}</p>`;
+  html += `<h3 style="margin-top:16px">Liczby w tej grze</h3><ul class="small">
     <li>Kapitał startowy: ${escapeHtml(formatMoney(Math.round(c.startCapital * 100)))}</li>
     <li>Liczba tur (kwartałów): ${c.turns}, każda po ${c.monthsPerTurn} miesiące zegarowe</li>
     <li>Limit pozycji: maks. ${Math.round(c.positionLimit * 100)}% wartości portfela w jednym aktywie (nie dotyczy gotówki). Sprawdzany tylko przy kupnie: jeśli pozycja urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć</li>
     <li>Dotacja za punkt w terenie: ${escapeHtml(formatMoney(Math.round(c.puzzleReward * 100)))} (raz na zespół)</li>
     ${hintPrice(s) > 0 ? `<li>Podpowiedź: ${escapeHtml(formatMoney(hintPrice(s)))}, maks. ${hintsPerTurn(s)} na turę</li>` : ''}</ul></section>`;
-  html += '<section class="card" style="margin-top:.75rem"><h2>Słowniczek</h2>';
+  html += '<section class="card" style="margin-top:12px"><h2>Słowniczek</h2>';
   for (const g of s.glossary) html += `<p><b>${escapeHtml(g.term)}</b> — ${text(g.definition)}</p>`;
   html += '</section>';
-  html += `<p class="muted small center" style="margin-top:1rem">${escapeHtml(s.meta.title)}${s.meta.version ? ` · scenariusz ${escapeHtml(String(s.meta.version))}` : ''}</p>`;
+  html += `<p class="muted small center" style="margin-top:16px">${escapeHtml(s.meta.title)}</p>`;
   return html;
 }
 
@@ -506,7 +505,7 @@ function openTrade(assetId) {
     ${a.description ? `<p class="muted">${text(a.description)}</p>` : ''}
     <div class="preview" id="tinfo"></div>
     <div class="seg" id="tside"><button type="button" data-side="buy" class="on buy">Kup</button><button type="button" data-side="sell">Sprzedaj</button></div>
-    ${unit ? '<div class="seg" id="tmode" style="margin-top:.5rem"><button type="button" data-mode="amount" class="on">Za kwotę (zł)</button><button type="button" data-mode="qty">Ilość (szt.)</button></div>' : ''}
+    ${unit ? '<div class="seg" id="tmode" style="margin-top:8px"><button type="button" data-mode="amount" class="on">Za kwotę (zł)</button><button type="button" data-mode="qty">Ilość (szt.)</button></div>' : ''}
     <label for="tval" id="tlabel">Kwota (zł)</label>
     <input id="tval" inputmode="decimal" autocomplete="off" placeholder="0">
     <div class="qbtns"><button type="button" data-q="0.25">25%</button><button type="button" data-q="0.5">50%</button><button type="button" data-q="1">Max</button><button type="button" data-q="0">Wyczyść</button></div>

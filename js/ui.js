@@ -17,7 +17,7 @@ export const PHASE_LABEL = {
 };
 
 /** Tekst zegara poza otwartą turą. */
-export const IDLE_CLOCK = { lobby: 'START', closed: 'PAUZA', finished: 'KONIEC' };
+export const IDLE_CLOCK = { lobby: 'Start', closed: 'Przerwa', finished: 'Koniec' };
 
 export function money(g, opts) { return `<span class="num">${escapeHtml(formatMoney(g, opts))}</span>`; }
 export function signedClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
@@ -59,7 +59,7 @@ export function openDialog(title, bodyHtml = '', { onClose } = {}) {
 export function confirmDialog(title, message, okLabel = 'OK', danger = false) {
   return new Promise((resolve) => {
     let answered = false;
-    const d = openDialog(title, `<p>${text(message)}</p><div class="row" style="justify-content:flex-end;margin-top:1rem">
+    const d = openDialog(title, `<p>${text(message)}</p><div class="row" style="justify-content:flex-end;margin-top:16px">
       <button class="ghost" data-a="no">Anuluj</button><button class="${danger ? 'danger' : 'primary'}" data-a="yes">${escapeHtml(okLabel)}</button></div>`,
     { onClose: () => { if (!answered) resolve(false); } });
     d.body.addEventListener('click', (e) => {
@@ -201,7 +201,7 @@ export function chartSvg(scenario, upTo, { width = 960, height = 360, labelsX } 
 
 const NICE_STEPS = [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 50000];
 const niceStep = (raw) => NICE_STEPS.find((v) => v >= raw) ?? Math.ceil(raw / 50000) * 50000;
-const fmtZl = (zl) => Math.round(zl).toLocaleString('pl-PL');
+const fmtZl = (zl) => Math.round(zl).toLocaleString('pl-PL', { useGrouping: 'always' });
 
 /**
  * Wykres wartości portfeli (zł) po turach; series = wealthSeries(...) (wartości w groszach).
@@ -242,7 +242,7 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
     s += `<line x1="${padL}" x2="${padL + W}" y1="${y(startZl).toFixed(1)}" y2="${y(startZl).toFixed(1)}" stroke="#8a847a" stroke-dasharray="4 4" stroke-width="1"/>`;
   }
   labels.forEach((l, i) => {
-    s += `<text x="${x(i).toFixed(1)}" y="${height - 10}" fill="#efe9de" font-size="14" text-anchor="middle">${escapeHtml(l)}</text>`;
+    s += `<text x="${(x(i) + (i === 0 ? 8 : 0)).toFixed(1)}" y="${height - 10}" fill="#efe9de" font-size="14" text-anchor="${i === 0 ? 'end' : 'middle'}">${escapeHtml(l)}</text>`;
   });
 
   const ends = [];

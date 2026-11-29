@@ -57,7 +57,7 @@ p { margin: 4px 0 8px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; }
 .card.accent { border-color: var(--accent); }
 .card.flat { background: var(--bg0); }
-.badge { display: inline-block; font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--muted); }
+.badge { display: inline-block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .badge.ok { color: var(--up); }
 .badge.bad { color: var(--down); }
 .badge.warn, .badge.accent { color: var(--accent); }
@@ -115,6 +115,7 @@ dialog .dlg-head { display: flex; justify-content: space-between; align-items: c
 dialog .dlg-head h2 { font-size: 18px; margin: 0; }
 dialog .dlg-body { padding: 8px 16px 16px; overflow: auto; max-height: calc(92vh - 72px); }
 .x { min-height: 36px; min-width: 36px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
+button.x:focus-visible { outline: 1px solid var(--line2); outline-offset: 0; }
 
 #toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 80px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; width: min(520px, calc(100vw - 24px)); pointer-events: none; }
 #toasts.corner { left: auto; right: 16px; top: auto; bottom: 16px; transform: none; width: min(380px, calc(100vw - 32px)); }
@@ -124,13 +125,27 @@ dialog .dlg-body { padding: 8px 16px 16px; overflow: auto; max-height: calc(92vh
 .toast.ok .ico { color: var(--up); }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
+.loading { grid-column: 1 / -1; align-self: start; text-align: center; margin: 48px 0; }
 .fatal { max-width: 720px; margin: 48px auto; padding: 16px; }
+.fatal h1 { font-size: 28px; margin-bottom: 12px; }
+.fatal ul { padding-left: 20px; }
 .fatal li { color: var(--down); margin: 4px 0; font-family: var(--mono); font-size: 13px; }
 
 /* ---------------------------------------------------------------- gracz */
 .app { max-width: 640px; margin: 0 auto; padding: 0 12px 96px; }
 .topbar { position: sticky; top: 0; z-index: 10; background: rgba(22, 21, 19, .96); backdrop-filter: blur(6px); padding: 12px; border-bottom: 1px solid var(--line); margin: 0 -12px 16px; }
 .topbar .team { font-weight: 500; font-size: 16px; }
+.topbar .top-row { flex-wrap: nowrap; align-items: flex-start; }
+.topbar .top-row > :first-child { min-width: 0; }
+.topbar .top-row > .right { flex: none; max-width: 55%; }
+.topbar .top-sum { margin-top: 4px; }
+.section-title { margin-top: 16px; }
+.row > input.grow { min-width: 0; }
+.card tr:last-child > td, dialog tr:last-child > td, .log-item:last-child { border-bottom: 0; }
+.card table :is(th, td):first-child, dialog table :is(th, td):first-child { padding-left: 0; }
+.card table :is(th, td):last-child, dialog table :is(th, td):last-child { padding-right: 0; }
+.card table tr.me > td:first-child { padding-left: 8px; }
+.card table tr.me > td:last-child { padding-right: 8px; }
 .topbar .clock { font-family: var(--mono); font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; line-height: 28px; }
 .topbar .clock.expired { color: var(--down); }
 .topbar .value { font-family: var(--mono); font-size: 15px; font-weight: 500; }
@@ -163,11 +178,13 @@ dialog .dlg-body { padding: 8px 16px 16px; overflow: auto; max-height: calc(92vh
 .breakdown td { padding: 8px 4px; }
 .breakdown td.num { font-family: var(--mono); }
 .breakdown tr.total td { font-weight: 500; border-top: 1px solid var(--line2); font-size: 16px; }
-.breakdown tr.sub td { color: var(--muted); font-size: 13px; padding-left: 16px; }
+.breakdown tr.sub > td:first-child, dialog .breakdown tr.sub > td:first-child { padding-left: 16px; }
+.breakdown tr.sub td { color: var(--muted); font-size: 13px; }
 
 .log-item { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .log-item .what { flex: 1; }
-.log-item.rejected .what { text-decoration: line-through; color: var(--faint); }
+.log-item.rejected .what { color: var(--faint); }
+.log-item.rejected .lbl { text-decoration: line-through; }
 
 .qbtns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
 .qbtns button { min-height: 40px; padding: 0 4px; font-size: 14px; }
@@ -185,16 +202,19 @@ dialog .dlg-body { padding: 8px 16px 16px; overflow: auto; max-height: calc(92vh
 .scroll-x { overflow-x: auto; }
 .code { font-family: var(--mono); font-size: 16px; letter-spacing: .15em; font-weight: 500; color: var(--accent); }
 .eventlog { max-height: 360px; overflow: auto; font-size: 13px; }
+.eventlog td.time, .eventlog td.turn { width: 1%; white-space: nowrap; text-align: left; padding-right: 16px; }
+.btn.file-btn { display: inline-flex; margin: 0; color: var(--text); font-size: 15px; line-height: 22px; }
+dialog ul { padding-left: 20px; margin: 8px 0; }
 
 .print-sheet { display: none; }
 @media print {
-  body { background: #fff; color: #000; }
+  html, body { background: #fff; color: #000; }
   body > *:not(.print-sheet) { display: none !important; }
   .print-sheet { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10mm; padding: 10mm; }
   .print-card { border: 2px dashed #000; padding: 8mm; border-radius: 4mm; break-inside: avoid; color: #000; }
   .print-card h2 { font-size: 20pt; margin: 0 0 4mm; }
-  .print-card .pc-code { font-size: 32pt; font-weight: 800; letter-spacing: 6pt; font-family: monospace; }
-  .print-card p { font-size: 11pt; margin: 2mm 0; }
+  .print-card .pc-code { font-size: 30pt; line-height: 1.2; margin: 1mm 0 4mm; font-weight: 600; letter-spacing: 5pt; font-family: var(--mono); }
+  .print-card p { font-size: 11pt; line-height: 1.4; margin: 2mm 0; overflow-wrap: anywhere; }
 }
 
 /* podpowiedzi */

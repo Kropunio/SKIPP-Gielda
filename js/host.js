@@ -73,7 +73,7 @@ function render() {
 
 function header() {
   const title = ctx.scenario?.meta.title || 'Giełda Hufca';
-  return `<div class="row between" style="margin-bottom:1rem">
+  return `<div class="row between" style="margin-bottom:16px">
     <div><h1>${escapeHtml(title)} — panel prowadzącego</h1>
       <div class="muted small">${escapeHtml(ctx.store.label)} · gra „${escapeHtml(ctx.store.gameId)}”${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</div></div>
     <div class="row"><a class="btn small" href="index.html${location.search}" target="_blank">Ekran gracza ${icon('ext', 14)}</a><a class="btn small" href="screen.html${location.search}" target="_blank">Projektor ${icon('ext', 14)}</a>
@@ -110,7 +110,7 @@ function viewUpload() {
 }
 
 function uploadControl() {
-  return `<label class="btn" style="display:inline-block;cursor:pointer">⬆ Wybierz plik scenariusza (.json)
+  return `<label class="btn file-btn">${icon('upload')} Wybierz plik scenariusza (.json)
     <input type="file" id="scfile" accept=".json,application/json" hidden></label>`;
 }
 
@@ -133,7 +133,7 @@ function viewPanel() {
   const control = `<section class="card stack">
     <div class="row between"><h2>Gra</h2><span class="badge ${st.phase === PHASE.OPEN ? 'ok' : 'warn'}">${escapeHtml(PHASE_LABEL[st.phase])}</span></div>
     <div class="row between">
-      <div><div class="muted small">${td ? `${escapeHtml(td.label)} · tura ${st.turn}/${turns}` : `0/${turns} tur`}</div><div class="bigclock" id="hclk"></div><div class="muted" id="hmclk"></div></div>
+      <div><div class="muted small">${td ? `Tura ${st.turn}/${turns} · ${escapeHtml(td.label.replace(/^Tura \d+ · /, ''))}` : `0/${turns} tur`}</div><div class="bigclock" id="hclk"></div><div class="muted" id="hmclk"></div></div>
       <div class="stack" style="min-width:220px">
         <button class="primary block" data-act="start" ${canStart ? '' : 'disabled'}>${icon('play')} Start tury ${nextTurn <= turns ? nextTurn : ''} (${formatClock(duration * 1000)})</button>
         <button class="block" data-act="close" ${canClose ? '' : 'disabled'}>${icon('stop')} Zakończ turę ${canClose ? st.turn : ''}</button>
@@ -150,7 +150,7 @@ function viewPanel() {
     </div>
     <div class="row">
       <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? `${icon('eye')} Ranking odsłonięty — ukryj` : `${icon('eyeOff')} Odsłoń ranking`}</button>
-      <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'WŁ.' : 'wył.'}</button>
+      <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'wł.' : 'wył.'}</button>
     </div>
     <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
     ${warnings ? `<ul class="small">${warnings}</ul>` : ''}
@@ -219,14 +219,14 @@ function viewPanel() {
     } else if (e.type === 'puzzle') what = `zagadka ${s.puzzles.find((z) => z.id === p.puzzle)?.title ?? p.puzzle}`;
     else if (e.type === 'hint') what = `podpowiedź: ${getAsset(s, p.asset)?.name ?? p.asset}`;
     else if (e.type === 'adjustment') what = `korekta ${formatMoney(p.amount, { sign: true })} — ${p.note || ''}`;
-    return `<tr><td class="small num">${escapeHtml(formatTime(e.at))}</td><td class="small">${e.turn ?? ''}</td><td>${e.teamId ? escapeHtml(teamName(e.teamId)) : '<span class="muted">prowadzący</span>'}</td>
+    return `<tr><td class="small num time">${escapeHtml(formatTime(e.at))}</td><td class="small turn">${e.turn ?? ''}</td><td>${e.teamId ? escapeHtml(teamName(e.teamId)) : '<span class="muted">prowadzący</span>'}</td>
       <td>${escapeHtml(what)}</td><td>${r?.ok ? '<span class="badge ok">OK</span>' : `<span class="badge bad" title="${escapeHtml(r?.error || '')}">odrzucone</span> <span class="small muted">${escapeHtml(r?.error || '')}</span>`}</td></tr>`;
   }).join('');
   const log = `<section class="card stack wide"><h2>Dziennik zdarzeń (ostatnie 80)</h2>
     <div class="eventlog scroll-x"><table><tbody>${evRows || '<tr><td class="muted">Brak zdarzeń.</td></tr>'}</tbody></table></div></section>`;
 
   // ---- reset
-  const danger = `<section class="card stack wide" style="border-color:var(--down)"><h2>Reset gry</h2>
+  const danger = `<section class="card stack wide" style="border-color:rgba(229,72,77,.5)"><h2>Reset gry</h2>
     <form id="reset" class="row">
       <label class="row" style="margin:0"><input type="checkbox" id="rkeep" checked style="width:auto;min-height:0"> zachowaj zespoły i kody</label>
       <label class="row" style="margin:0"><input type="checkbox" id="rtest" ${g.testMode ? 'checked' : ''} style="width:auto;min-height:0"> tryb testowy</label>
@@ -252,7 +252,7 @@ function tick() {
     $('#hclk').textContent = formatClock(c.remaining);
     $('#hclk').classList.toggle('down', c.expired);
     const td = ctx.scenario.turns[st.turn - 1];
-    $('#hmclk').textContent = c.paused ? 'PAUZA — zegar stoi, handel zablokowany.' : c.expired ? 'Czas minął — handel zablokowany. Zamknij turę.' : `${td?.months[c.month - 1]?.name || 'Miesiąc'} (${c.month}/${ctx.scenario.config.monthsPerTurn}) · ${formatClock(c.monthRemaining)}`;
+    $('#hmclk').textContent = c.paused ? 'Pauza — zegar stoi, handel zablokowany.' : c.expired ? 'Czas minął — handel zablokowany. Zamknij turę.' : `${td?.months[c.month - 1]?.name || 'Miesiąc'} (${c.month}/${ctx.scenario.config.monthsPerTurn}) · ${formatClock(c.monthRemaining)}`;
   } else {
     $('#hclk').textContent = IDLE_CLOCK[st.phase] || '';
     $('#hmclk').textContent = '';
@@ -381,7 +381,7 @@ function showTeam(teamId) {
   const p = portfolio(s, t, st.priceIndex);
   const pos = p.positions.map((x) => `<tr><td>${escapeHtml(x.asset.name)}</td><td class="num">${escapeHtml(qtyLabel(x.asset, x.qty))}</td><td class="num">${escapeHtml(formatMoney(x.value))}</td></tr>`).join('');
   openDialog(t.name, `<h3>Pozycje</h3><table><tbody><tr><td>Gotówka</td><td></td><td class="num">${escapeHtml(formatMoney(t.cash))}</td></tr>${pos}</tbody></table>
-    <h3 style="margin-top:1rem">Skąd się wzięło saldo</h3>${breakdownHtml(s, t, st.priceIndex)}
+    <h3 style="margin-top:16px">Skąd się wzięło saldo</h3>${breakdownHtml(s, t, st.priceIndex)}
     <p class="muted small">Kontrola: ${b.consistent ? 'rozpiska zgadza się z wartością portfela co do grosza' : 'niezgodność rozpiski!'}</p>`);
 }
 
