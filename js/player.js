@@ -68,7 +68,7 @@ function render() {
   if (!session) return renderLogin();
   if (!root.querySelector('.topbar')) {
     root.innerHTML = `<header class="topbar" id="top"></header><main id="main"></main>
-      <nav class="tabs" id="tabs">${TABS.map(([id, ico, label]) => `<button data-tab="${id}">${icon(ico, 22)}<span>${label}</span></button>`).join('')}</nav>`;
+      <nav class="tabs" id="tabs">${TABS.map(([id, ico, label]) => `<button data-tab="${id}">${icon(ico, 20)}<span>${label}</span></button>`).join('')}</nav>`;
     $('#tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
       if (!b) return;
