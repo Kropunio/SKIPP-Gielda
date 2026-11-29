@@ -17,7 +17,7 @@ const stocks = letters.map((L,i)=>({
   prices: walk(Math.round((20 + rnd()*80))*1, -0.25, 0.3)
 }));
 const scenario = {
-  meta: { title: 'Giełda Hufca', subtitle: 'TODO: podtytuł gry', version: 'placeholder-1', currency: 'zł' },
+  meta: { title: 'Giełda SKIPP', subtitle: 'TODO: podtytuł gry', version: 'placeholder-1', currency: 'zł' },
   config: { turns: T, turnSeconds: 600, testTurnSeconds: 30, monthsPerTurn: 3, startCapital: 10000, positionLimit: 0.4, positionLimitExemptTypes: ['cash'], puzzleReward: 500, rankingPlannedTurns: [3, 5] },
   assets: [
     { id: 'cash', type: 'cash', name: 'Śledzie do namiotu', ticker: 'ŚLEDZ', description: 'TODO: opis gotówki (inflacja zjada jej wartość).', rates: Array(T).fill(-0.015) },

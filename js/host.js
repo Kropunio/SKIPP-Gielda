@@ -85,7 +85,7 @@ function render() {
 }
 
 function header() {
-  const title = ctx.scenario?.meta.title || 'Giełda Hufca';
+  const title = ctx.scenario?.meta.title || 'Giełda SKIPP';
   return `<div class="row between" style="margin-bottom:16px">
     <div><h1>${escapeHtml(title)} — panel prowadzącego</h1>
       <div class="muted small">${escapeHtml(ctx.store.label)} · gra „${escapeHtml(ctx.store.gameId)}”${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</div></div>

@@ -1,4 +1,4 @@
-# Giełda Hufca — specyfikacja aplikacji (plan A)
+# Giełda SKIPP — specyfikacja aplikacji (plan A)
 
 Zbiórka SKIPP 30.11.2026 (pon), 20:00–22:00, Sala Konferencyjna DS1. Prowadzący: Jędrzej.
 

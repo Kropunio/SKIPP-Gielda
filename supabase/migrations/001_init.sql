@@ -1,4 +1,4 @@
--- Giełda Hufca — schemat bazy (Supabase / Postgres 15+).
+-- Giełda SKIPP — schemat bazy (Supabase / Postgres 15+).
 --
 -- Zasady bezpieczeństwa:
 --  * Klient (rola anon / authenticated) może tylko CZYTAĆ: games, events oraz kolumny id/game_id/name/created_at z teams.

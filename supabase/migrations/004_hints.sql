@@ -1,4 +1,4 @@
--- Giełda Hufca — migracja 003: płatne podpowiedzi.
+-- Giełda SKIPP — migracja 003: płatne podpowiedzi.
 -- Wymaga 001_init.sql i 002_hide_future_and_lockout.sql. Można uruchomić ponownie (idempotentna).
 --
 -- Zespół kupuje w trakcie tury podpowiedź o wybranej drużynie (aktywo typu "stock"): dowiaduje się, czy jej kurs

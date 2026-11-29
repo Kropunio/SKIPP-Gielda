@@ -1,4 +1,4 @@
--- Giełda Hufca — migracja 003: sterowanie zegarem tury i cofanie kroków prowadzącego.
+-- Giełda SKIPP — migracja 003: sterowanie zegarem tury i cofanie kroków prowadzącego.
 -- Uruchom w SQL Editorze po 001 i 002. Można uruchomić wielokrotnie.
 --  * host_clock: pauza / wznowienie / ±sekundy / zegar od nowa,
 --  * host_undo : cofnięcie startu tury albo zamknięcia tury (tura wraca z zatrzymanym zegarem).

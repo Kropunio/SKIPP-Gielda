@@ -1,4 +1,4 @@
-# CLAUDE.md — Giełda Hufca (kontekst do kontynuacji pracy)
+# CLAUDE.md — Giełda SKIPP (kontekst do kontynuacji pracy)
 
 Ten plik zbiera cały kontekst projektu. Przeczytaj go w całości przed pracą. Szczegóły: `docs/SPEC.md` (funkcje), `docs/SCENARIO.md` (format danych gry), `docs/SETUP.md` (wdrożenie), `README.md` (struktura i uruchomienie).
 
@@ -31,7 +31,7 @@ Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w s
 
 ## 1. Co to jest i po co
 
-- Gra edukacyjna o inwestowaniu „Giełda Hufca” na zbiórkę SKIPP (akademicy ZHP, dorośli studenci).
+- Gra edukacyjna o inwestowaniu „Giełda SKIPP” na zbiórkę akademików SKIPP (akademicy ZHP, dorośli studenci).
 - Termin: **poniedziałek 30.11.2026, 20:00–22:00**, Sala Konferencyjna DS1 (Poznań). Zagadki rozłożone na terenie kampusu przy budynku.
 - Prowadzący i właściciel repozytorium: Jędrzej (GitHub `Kropunio`). Pisze po polsku, krótko i bezpośrednio. Woli konkretne propozycje niż otwarte pytania i szczerą ocenę zamiast przytakiwania.
 - Uczestnicy: ok. 9–20 osób w 3–5 zespołach po 3–4 osoby. Każdy zespół gra na co najmniej 1 telefonie, a projektor pokazuje stan gry wszystkim.
