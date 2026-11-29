@@ -1,4 +1,5 @@
 // Panel prowadzącego (PIN): gra, zespoły i kody, tury, ranking, korekty, podgląd portfeli, eksport CSV, reset.
+import { icon } from './icons.js';
 import { boot } from './app.js';
 import { PHASE, portfolio, ranking, turnClock, getAsset, isUnitAsset, balanceBreakdown } from './engine.js';
 import { escapeHtml, formatMoney, formatClock, formatTime, formatInt, parseMoneyInput } from './format.js';
@@ -75,7 +76,7 @@ function header() {
   return `<div class="row between" style="margin-bottom:1rem">
     <div><h1>${escapeHtml(title)} — panel prowadzącego</h1>
       <div class="muted small">${escapeHtml(ctx.store.label)} · gra „${escapeHtml(ctx.store.gameId)}”${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</div></div>
-    <div class="row"><a class="btn small" href="index.html${location.search}" target="_blank">Ekran gracza ↗</a><a class="btn small" href="screen.html${location.search}" target="_blank">Projektor ↗</a>
+    <div class="row"><a class="btn small" href="index.html${location.search}" target="_blank">Ekran gracza ${icon('ext', 14)}</a><a class="btn small" href="screen.html${location.search}" target="_blank">Projektor ${icon('ext', 14)}</a>
       ${pin ? '<button class="small ghost" data-act="logout">Wyloguj</button>' : ''}</div></div>`;
 }
 
@@ -134,21 +135,21 @@ function viewPanel() {
     <div class="row between">
       <div><div class="muted small">${td ? `${escapeHtml(td.label)} · tura ${st.turn}/${turns}` : `0/${turns} tur`}</div><div class="bigclock" id="hclk"></div><div class="muted" id="hmclk"></div></div>
       <div class="stack" style="min-width:220px">
-        <button class="primary block" data-act="start" ${canStart ? '' : 'disabled'}>▶ Start tury ${nextTurn <= turns ? nextTurn : ''} (${formatClock(duration * 1000)})</button>
-        <button class="sell block" data-act="close" ${canClose ? '' : 'disabled'}>■ Zakończ turę ${canClose ? st.turn : ''}</button>
+        <button class="primary block" data-act="start" ${canStart ? '' : 'disabled'}>${icon('play')} Start tury ${nextTurn <= turns ? nextTurn : ''} (${formatClock(duration * 1000)})</button>
+        <button class="block" data-act="close" ${canClose ? '' : 'disabled'}>${icon('stop')} Zakończ turę ${canClose ? st.turn : ''}</button>
       </div>
     </div>
     <div class="row">
-      <button class="${paused ? 'primary' : ''}" data-act="${paused ? 'resume' : 'pause'}" ${canClose ? '' : 'disabled'}>${paused ? '▶ Wznów zegar' : '⏸ Pauza'}</button>
+      <button class="${paused ? 'primary' : ''}" data-act="${paused ? 'resume' : 'pause'}" ${canClose ? '' : 'disabled'}>${paused ? `${icon('play')} Wznów zegar` : `${icon('pause')} Pauza`}</button>
       <button data-act="time" data-sec="-60" ${canClose ? '' : 'disabled'}>−1 min</button>
       <button data-act="time" data-sec="60" ${canClose ? '' : 'disabled'}>+1 min</button>
-      <button data-act="restart" ${canClose ? '' : 'disabled'}>↺ Zegar od nowa</button>
+      <button data-act="restart" ${canClose ? '' : 'disabled'}>${icon('reset')} Zegar od nowa</button>
     </div>
     <div class="row">
-      <button class="danger" data-act="undo" ${st.phase === PHASE.LOBBY ? 'disabled' : ''}>↩ ${st.phase === PHASE.LOBBY ? 'Cofnij ostatni krok' : st.phase === PHASE.OPEN ? `Cofnij start tury ${st.turn}` : `Cofnij zamknięcie tury ${st.turn}`}</button>
+      <button class="danger" data-act="undo" ${st.phase === PHASE.LOBBY ? 'disabled' : ''}>${icon('undo')} ${st.phase === PHASE.LOBBY ? 'Cofnij ostatni krok' : st.phase === PHASE.OPEN ? `Cofnij start tury ${st.turn}` : `Cofnij zamknięcie tury ${st.turn}`}</button>
     </div>
     <div class="row">
-      <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? '👁 Ranking widoczny — ukryj' : '👁 Pokaż ranking'}</button>
+      <button class="${g.rankingVisible ? 'primary' : ''}" data-act="ranking">${g.rankingVisible ? `${icon('eye')} Ranking odsłonięty — ukryj` : `${icon('eyeOff')} Odsłoń ranking`}</button>
       <button class="${g.testMode ? 'primary' : ''}" data-act="testmode">Tryb testowy (tura ${cfg.testTurnSeconds} s): ${g.testMode ? 'WŁ.' : 'wył.'}</button>
     </div>
     <p class="muted small">Plan odsłonięcia rankingu: po turach ${escapeHtml((cfg.rankingPlannedTurns || []).join(', ') || '—')} i na koniec. Po upływie czasu handel blokuje się sam, ale turę zamykasz Ty — wtedy wchodzą nowe ceny, inflacja i odsetki.</p>
@@ -162,7 +163,7 @@ function viewPanel() {
     <td class="right"><button class="small" data-act="regen" data-team="${t.id}">Nowy kod</button>
       <button class="small danger" data-act="delteam" data-team="${t.id}">Usuń</button></td></tr>`).join('');
   const teamsCard = `<section class="card stack">
-    <div class="row between"><h2>Zespoły (${ctx.snapshot.teams.length})</h2><button class="small" data-act="print" ${ctx.snapshot.teams.length ? '' : 'disabled'}>🖨 Drukuj kody</button></div>
+    <div class="row between"><h2>Zespoły (${ctx.snapshot.teams.length})</h2><button class="small" data-act="print" ${ctx.snapshot.teams.length ? '' : 'disabled'}>${icon('print')} Drukuj kody</button></div>
     <form id="addteam" class="row"><input class="grow" style="width:auto" id="tname" data-keep="tname" placeholder="Nazwa zespołu, np. ${escapeHtml('Zespół 1')}" maxlength="40" required><button class="primary" type="submit">Dodaj</button></form>
     ${teamRows ? `<table><thead><tr><th>Zespół</th><th>Kod</th><th></th></tr></thead><tbody>${teamRows}</tbody></table>` : '<p class="muted">Dodaj 3–5 zespołów. Kody (6 cyfr) widać tylko tutaj — wydrukuj je lub zapisz.</p>'}
     <p class="muted small">Kody są przechowywane jako hash — panel pamięta je tylko na urządzeniu, na którym je utworzono. Zgubiony kod: „Nowy kod”.</p>
@@ -196,7 +197,7 @@ function viewPanel() {
     <div class="row between"><h2>Portfele zespołów</h2><span class="muted small">ranking ${g.rankingVisible ? 'widoczny dla graczy' : 'ukryty przed graczami'} · kliknij wiersz, by zobaczyć rozpiskę</span></div>
     <div class="scroll-x"><table><thead><tr><th>#</th><th>Zespół</th><th class="num">Gotówka</th><th>Pozycje</th><th class="num">Zagadki</th><th class="num">Odrzucone</th><th class="num">Wartość</th></tr></thead>
     <tbody>${rows || '<tr><td colspan="7" class="muted">Brak zespołów.</td></tr>'}</tbody></table></div>
-    <div class="row"><button data-act="csv-portfolios">⬇ CSV: stan portfeli po turach</button><button data-act="csv-trades">⬇ CSV: wszystkie transakcje</button></div>
+    <div class="row"><button data-act="csv-portfolios">${icon('download')} CSV: stan portfeli po turach</button><button data-act="csv-trades">${icon('download')} CSV: wszystkie transakcje</button></div>
   </section>`;
 
   // ---- dziennik zdarzeń
@@ -206,11 +207,11 @@ function viewPanel() {
     const p = e.payload || {};
     let what = '';
     if (e.type === 'turn') {
-      what = p.action === 'start' ? `▶ start tury ${p.turn} (${p.duration} s)`
-        : p.action === 'close' ? `■ koniec tury ${p.turn}`
-        : p.action === 'undo_start' ? `↩ cofnięto start tury ${p.turn}`
-        : p.action === 'reopen' ? `↩ cofnięto zamknięcie tury ${p.turn}`
-        : `⏱ zegar tury ${p.turn}: ${p.pausedAt ? 'pauza' : 'biegnie'}, długość ${p.duration} s`;
+      what = p.action === 'start' ? `start tury ${p.turn} (${p.duration} s)`
+        : p.action === 'close' ? `koniec tury ${p.turn}`
+        : p.action === 'undo_start' ? `cofnięto start tury ${p.turn}`
+        : p.action === 'reopen' ? `cofnięto zamknięcie tury ${p.turn}`
+        : `zegar tury ${p.turn}: ${p.pausedAt ? 'pauza' : 'biegnie'}, długość ${p.duration} s`;
     }
     else if (e.type === 'trade') {
       const a = getAsset(s, p.asset);
@@ -381,7 +382,7 @@ function showTeam(teamId) {
   const pos = p.positions.map((x) => `<tr><td>${escapeHtml(x.asset.name)}</td><td class="num">${escapeHtml(qtyLabel(x.asset, x.qty))}</td><td class="num">${escapeHtml(formatMoney(x.value))}</td></tr>`).join('');
   openDialog(t.name, `<h3>Pozycje</h3><table><tbody><tr><td>Gotówka</td><td></td><td class="num">${escapeHtml(formatMoney(t.cash))}</td></tr>${pos}</tbody></table>
     <h3 style="margin-top:1rem">Skąd się wzięło saldo</h3>${breakdownHtml(s, t, st.priceIndex)}
-    <p class="muted small">Kontrola: ${b.consistent ? '✔ rozpiska zgadza się z wartością portfela co do grosza' : '✖ niezgodność!'}</p>`);
+    <p class="muted small">Kontrola: ${b.consistent ? 'rozpiska zgadza się z wartością portfela co do grosza' : 'niezgodność rozpiski!'}</p>`);
 }
 
 function printCodes() {

@@ -1,5 +1,6 @@
 // Wspólne elementy UI (bez logiki gry): toasty, okna dialogowe, tabele, wykres SVG, rozpiska salda.
 import { escapeHtml, formatMoney, formatPercent, formatInt } from './format.js';
+import { icon } from './icons.js';
 import { isUnitAsset, priceOf, priceChange, balanceBreakdown, tradableAssets } from './engine.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -22,7 +23,7 @@ export function money(g, opts) { return `<span class="num">${escapeHtml(formatMo
 export function signedClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : ''; }
 export function changeHtml(ch) {
   if (!ch || ch.change == null) return '<span class="muted">—</span>';
-  const arrow = ch.change > 0 ? '▲' : ch.change < 0 ? '▼' : '■';
+  const arrow = ch.change > 0 ? '▲' : ch.change < 0 ? '▼' : '–';
   return `<span class="num ${signedClass(ch.change)}">${arrow} ${escapeHtml(formatPercent(ch.change, { sign: true }))}</span>`;
 }
 
@@ -33,8 +34,10 @@ export function toast(msg, kind = '') {
   if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
   const el = document.createElement('div');
   el.className = `toast ${kind}`;
-  el.textContent = msg;
-  box.appendChild(el);
+  el.innerHTML = `${icon(kind === 'bad' ? 'alert' : kind === 'ok' ? 'check' : 'alert')}<span></span>`;
+  el.querySelector('span').textContent = msg;
+  box.replaceChildren(el); // jeden toast naraz
+  box.classList.toggle('corner', !document.querySelector('.tabs'));
   setTimeout(() => el.remove(), kind === 'bad' ? 6000 : 3500);
 }
 
@@ -43,7 +46,7 @@ export function toast(msg, kind = '') {
 /** Otwiera <dialog>; zwraca { el, body, close, setTitle }. */
 export function openDialog(title, bodyHtml = '', { onClose } = {}) {
   const dlg = document.createElement('dialog');
-  dlg.innerHTML = `<div class="dlg-head"><h2 class="dlg-title">${escapeHtml(title)}</h2><button class="x ghost" aria-label="Zamknij">✕</button></div><div class="dlg-body">${bodyHtml}</div>`;
+  dlg.innerHTML = `<div class="dlg-head"><h2 class="dlg-title">${escapeHtml(title)}</h2><button class="x ghost" aria-label="Zamknij">${icon('x', 20)}</button></div><div class="dlg-body">${bodyHtml}</div>`;
   document.body.appendChild(dlg);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => { dlg.remove(); onClose?.(); });
@@ -164,14 +167,14 @@ export function chartSvg(scenario, upTo, { width = 960, height = 360, labelsX } 
   const step = (max - min) / 4;
   for (let k = 0; k <= 4; k++) {
     const v = min + step * k;
-    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(v)}" y2="${y(v)}" stroke="#2e3e4f" stroke-width="1"/>`;
-    s += `<text x="${padL - 6}" y="${y(v) + 4}" fill="#8fa3b5" font-size="12" text-anchor="end">${Math.round(v)}</text>`;
+    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(v)}" y2="${y(v)}" stroke="#36312a" stroke-width="1"/>`;
+    s += `<text x="${padL - 6}" y="${y(v) + 4}" fill="#9a9185" font-size="12" text-anchor="end">${Math.round(v)}</text>`;
   }
-  s += `<line x1="${padL}" x2="${padL + W}" y1="${y(100)}" y2="${y(100)}" stroke="#8fa3b5" stroke-dasharray="4 4" stroke-width="1"/>`;
-  labels.forEach((l, i) => { s += `<text x="${x(i)}" y="${height - 10}" fill="${i <= last ? '#e8eef4' : '#4a5b6b'}" font-size="13" text-anchor="middle">${escapeHtml(l)}</text>`; });
+  s += `<line x1="${padL}" x2="${padL + W}" y1="${y(100)}" y2="${y(100)}" stroke="#9a9185" stroke-dasharray="4 4" stroke-width="1"/>`;
+  labels.forEach((l, i) => { s += `<text x="${x(i)}" y="${height - 10}" fill="${i <= last ? '#ece6dc' : '#5a5349'}" font-size="13" text-anchor="middle">${escapeHtml(l)}</text>`; });
 
   if (last === 0) {
-    s += `<text x="${padL + W / 2}" y="${padT + H / 2}" fill="#8fa3b5" font-size="16" text-anchor="middle">Wykres pojawi się po pierwszej turze</text></svg>`;
+    s += `<text x="${padL + W / 2}" y="${padT + H / 2}" fill="#9a9185" font-size="16" text-anchor="middle">Wykres pojawi się po pierwszej turze</text></svg>`;
     return s;
   }
   const finals = series.map((a) => ({ a, v: norm(a, last) })).sort((p, q) => q.v - p.v);
@@ -180,9 +183,9 @@ export function chartSvg(scenario, upTo, { width = 960, height = 360, labelsX } 
   const labelsOut = [];
   ordered.forEach((a, k) => {
     const isIdx = a.type === 'index';
-    const color = isIdx ? '#f2b134' : PALETTE[k % PALETTE.length];
+    const color = isIdx ? '#e8a93a' : PALETTE[k % PALETTE.length];
     const pts = Array.from({ length: last + 1 }, (_, i) => `${x(i).toFixed(1)},${y(norm(a, i)).toFixed(1)}`).join(' ');
-    s += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${isIdx ? 5 : 2}" stroke-opacity="${isIdx ? 1 : 0.55}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    s += `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${isIdx ? 4 : 1.75}" stroke-opacity="${isIdx ? 1 : 0.5}" stroke-linejoin="round" stroke-linecap="round"/>`;
     if (isIdx || labelled.has(a.id)) labelsOut.push({ a, color, isIdx, y: y(norm(a, last)) });
   });
   // rozsunięcie etykiet, żeby się nie nakładały
@@ -190,7 +193,7 @@ export function chartSvg(scenario, upTo, { width = 960, height = 360, labelsX } 
   for (let i = 1; i < labelsOut.length; i++) if (labelsOut[i].y - labelsOut[i - 1].y < 16) labelsOut[i].y = labelsOut[i - 1].y + 16;
   for (const l of labelsOut) {
     const name = l.a.ticker || l.a.name;
-    s += `<text x="${x(last) + 8}" y="${l.y + 4}" fill="${l.color}" font-size="${l.isIdx ? 15 : 13}" font-weight="${l.isIdx ? 800 : 600}">${escapeHtml(name)} ${Math.round(norm(l.a, last))}</text>`;
+    s += `<text x="${x(last) + 8}" y="${l.y + 4}" fill="${l.color}" font-size="${l.isIdx ? 15 : 13}" font-weight="${l.isIdx ? 600 : 400}">${escapeHtml(name)} ${Math.round(norm(l.a, last))}</text>`;
   }
   s += '</svg>';
   return s;
@@ -220,7 +223,7 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
   if (startZl != null) vals.push(startZl);
   let s = `<svg viewBox="0 0 ${width} ${height}" class="chart" role="img" aria-label="Wartość portfeli zespołów w czasie">`;
   if (n < 2 || !vals.length) {
-    s += `<text x="${width / 2}" y="${height / 2}" fill="#8fa3b5" font-size="16" text-anchor="middle">Wykres pojawi się po pierwszej turze</text></svg>`;
+    s += `<text x="${width / 2}" y="${height / 2}" fill="#9a9185" font-size="16" text-anchor="middle">Wykres pojawi się po pierwszej turze</text></svg>`;
     return s;
   }
   const lo = Math.min(...vals), hi = Math.max(...vals);
@@ -232,19 +235,19 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
   const y = (v) => padT + H - ((v - min) / (max - min)) * H;
 
   for (let v = min; v <= max + 1e-9; v += step) {
-    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#2e3e4f" stroke-width="1"/>`;
-    s += `<text x="${padL - 6}" y="${(y(v) + 5).toFixed(1)}" fill="#8fa3b5" font-size="14" text-anchor="end">${fmtZl(v)}</text>`;
+    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="#36312a" stroke-width="1"/>`;
+    s += `<text x="${padL - 6}" y="${(y(v) + 5).toFixed(1)}" fill="#9a9185" font-size="14" text-anchor="end">${fmtZl(v)}</text>`;
   }
   if (startZl != null) {
-    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(startZl).toFixed(1)}" y2="${y(startZl).toFixed(1)}" stroke="#8fa3b5" stroke-dasharray="4 4" stroke-width="1"/>`;
+    s += `<line x1="${padL}" x2="${padL + W}" y1="${y(startZl).toFixed(1)}" y2="${y(startZl).toFixed(1)}" stroke="#9a9185" stroke-dasharray="4 4" stroke-width="1"/>`;
   }
   labels.forEach((l, i) => {
-    s += `<text x="${x(i).toFixed(1)}" y="${height - 10}" fill="#e8eef4" font-size="14" text-anchor="middle">${escapeHtml(l)}</text>`;
+    s += `<text x="${x(i).toFixed(1)}" y="${height - 10}" fill="#ece6dc" font-size="14" text-anchor="middle">${escapeHtml(l)}</text>`;
   });
 
   const ends = [];
   teams.forEach((t, k) => {
-    const color = PALETTE[k % PALETTE.length];
+    const color = teams.length === 1 ? '#e8a93a' : PALETTE[k % PALETTE.length];
     const isHi = highlightId != null && t.id === highlightId;
     const dim = highlightId != null && !isHi;
     const pts = [];
@@ -265,12 +268,12 @@ export function wealthChartSvg(series, { width = 960, height = 360, teamIds = nu
     for (const e of ends) {
       const tx = e.px + 8;
       const ty = (e.y + 4).toFixed(1);
-      const weight = e.isHi ? 800 : 600;
+      const weight = e.isHi ? 600 : 400;
       if (endLabels === 'name') {
         s += `<line x1="${tx}" x2="${tx + 12}" y1="${e.y.toFixed(1)}" y2="${e.y.toFixed(1)}" stroke="${e.color}" stroke-width="4" stroke-linecap="round"/>`;
-        s += `<text x="${tx + 17}" y="${ty}" fill="#e8eef4" font-size="15" font-weight="${weight}">${escapeHtml(e.name)} ${fmtZl(e.g / 100)} zł</text>`;
+        s += `<text x="${tx + 17}" y="${ty}" fill="#ece6dc" font-size="15" font-weight="${weight}">${escapeHtml(e.name)} ${fmtZl(e.g / 100)} zł</text>`;
       } else {
-        s += `<text x="${tx}" y="${ty}" fill="#e8eef4" font-size="14" font-weight="${weight}">${fmtZl(e.g / 100)} zł</text>`;
+        s += `<text x="${tx}" y="${ty}" fill="#ece6dc" font-size="14" font-weight="${weight}">${fmtZl(e.g / 100)} zł</text>`;
       }
     }
   }

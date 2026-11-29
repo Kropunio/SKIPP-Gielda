@@ -1,4 +1,5 @@
 // Ekran gracza (telefon). Zespół loguje się nazwą + 4-cyfrowym kodem; wiele telefonów na zespół.
+import { icon } from './icons.js';
 import { boot } from './app.js';
 import {
   PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
@@ -18,16 +19,16 @@ let tradeDlg = null;
 let lastExpired = null;
 const hintDirs = new Map(); // id zdarzenia 'hint' → 'up' | 'down' | 'flat' | '?'
 let hintsFetching = false;
-const DIR_LABEL = { up: '▲ wzrośnie', down: '▼ spadnie', flat: '■ bez zmian', '?': 'brak danych' };
+const DIR_LABEL = { up: '▲ wzrośnie', down: '▼ spadnie', flat: 'bez zmian', '?': 'brak danych' };
 const DIR_CLASS = { up: 'up', down: 'down', flat: 'muted', '?': 'muted' };
 
 const TABS = [
-  ['portfel', '💼', 'Portfel'],
-  ['rynek', '📈', 'Rynek'],
-  ['newsy', '📰', 'Newsy'],
-  ['zagadki', '🧩', 'Zagadki'],
-  ['dziennik', '📜', 'Dziennik'],
-  ['pomoc', '❓', '?'],
+  ['portfel', 'wallet', 'Portfel'],
+  ['rynek', 'market', 'Rynek'],
+  ['newsy', 'news', 'Newsy'],
+  ['zagadki', 'puzzle', 'Zagadki'],
+  ['dziennik', 'log', 'Dziennik'],
+  ['pomoc', 'help', 'Pomoc'],
 ];
 
 // ------------------------------------------------------------------ start
@@ -47,8 +48,8 @@ function onUpdate(c) {
     const r = ctx.state.results.get(id);
     if (!r) continue;
     pending.delete(id);
-    if (r.ok) toast(`✔ ${label}`, 'ok');
-    else toast(`✖ ${label}: ${r.error}`, 'bad');
+    if (r.ok) toast(label, 'ok');
+    else toast(`${label}: ${r.error}`, 'bad');
   }
   render();
   tradeDlg?.update();
@@ -67,7 +68,7 @@ function render() {
   if (!session) return renderLogin();
   if (!root.querySelector('.topbar')) {
     root.innerHTML = `<header class="topbar" id="top"></header><main id="main"></main>
-      <nav class="tabs" id="tabs">${TABS.map(([id, ico, label]) => `<button data-tab="${id}"><span class="ico">${ico}</span>${label}</button>`).join('')}</nav>`;
+      <nav class="tabs" id="tabs">${TABS.map(([id, ico, label]) => `<button data-tab="${id}">${icon(ico, 22)}<span>${label}</span></button>`).join('')}</nav>`;
     $('#tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-tab]');
       if (!b) return;
@@ -146,13 +147,12 @@ function renderLogin() {
   const teams = [...ctx.snapshot.teams].sort((a, b) => a.name.localeCompare(b.name, 'pl'));
   const meta = ctx.scenario.meta;
   rerender(root, `
-    <div style="padding-top:2.5rem" class="stack">
-      <div class="center">
+    <div style="padding-top:3.5rem" class="stack">
+      <div>
         <h1>${escapeHtml(meta.title)}</h1>
         ${meta.subtitle ? `<p class="muted">${escapeHtml(meta.subtitle)}</p>` : ''}
       </div>
-      <form class="card stack" id="login">
-        <h2>Wejdź do gry</h2>
+      <form class="stack" id="login">
         ${!ctx.game ? '<p class="warn">Gra jeszcze nie została utworzona przez prowadzącego.</p>' : ''}
         ${teams.length ? `
           <div><label for="lteam">Zespół</label>
@@ -163,7 +163,7 @@ function renderLogin() {
     : '<p class="muted">Prowadzący nie dodał jeszcze zespołów. Strona odświeży się sama.</p>'}
         <p class="muted small">Cały zespół gra razem — możecie zalogować się na kilku telefonach tym samym kodem.</p>
       </form>
-      <p class="muted small center">${escapeHtml(ctx.store.label)}</p>
+      <p class="muted small">${escapeHtml(ctx.store.label)}</p>
     </div>`);
   $('#login')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -239,7 +239,7 @@ function viewPortfel() {
       <div class="muted small">Wartość portfela</div>
       <div class="bigvalue">${escapeHtml(formatMoney(p.total))}</div>
       <div class="${signedClass(diff)}">${escapeHtml(formatMoney(diff, { sign: true }))} (${escapeHtml(formatPercent(diff / start, { sign: true }))}) od startu</div>
-      <button class="primary block" data-act="breakdown">Skąd się wzięło moje saldo?</button>
+      <button class="block" data-act="breakdown">Skąd się wzięło moje saldo?</button>
     </section>
     <section class="card" style="margin-top:.75rem">
       <div class="muted small">Historia wartości portfela</div>
@@ -387,7 +387,7 @@ function viewZagadki() {
     const reward = p.reward ?? s.config.puzzleReward;
     const solved = t.solved[p.id];
     html += `<form class="card stack" style="margin-top:.6rem" data-puzzle="${escapeHtml(p.id)}">
-      <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent'}">${solved ? '✔ rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
+      <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent'}">${solved ? 'rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
       ${p.appText ? `<p class="muted">${text(p.appText)}</p>` : ''}
       ${solved ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Odpowiedź z karty" autocomplete="off" autocapitalize="off" spellcheck="false" required>
         <button class="primary" type="submit">Sprawdź</button></div>`}
@@ -483,9 +483,9 @@ async function onMainSubmit(e) {
   btn.disabled = true;
   try {
     const res = await ctx.store.teamPuzzle(session.teamId, session.code, id, normalized);
-    if (res === 'ok') { toast('✔ Dobre hasło! Dotacja dopisana do gotówki.', 'ok'); input.value = ''; }
+    if (res === 'ok') { toast('Dobre hasło! Dotacja dopisana do gotówki.', 'ok'); input.value = ''; }
     else if (res === 'already') toast('Ta zagadka jest już rozwiązana przez Wasz zespół.');
-    else toast('✖ To nie jest właściwe hasło.', 'bad');
+    else toast('To nie jest właściwe hasło.', 'bad');
   } catch (err) {
     toast(err.message, 'bad');
   } finally {

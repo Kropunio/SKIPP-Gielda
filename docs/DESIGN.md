@@ -1,6 +1,6 @@
 # Kierunek wyglądu (unslop) — ustalony 29.11.2026
 
-Stan: kierunek zaakceptowany, **jeszcze nie wdrożony**. Jędrzej dostarczy obecne makiety; przeróbka idzie według tego pliku.
+Stan: **wdrożone 29.11** (gałąź `redesign-ui`): ciepły grafit, jeden akcent, ikony lucide (`js/icons.js`), liczby mono, zdania zamiast WIELKICH LITER, jeden toast naraz (w panelu w rogu).
 Zmieniamy tylko CSS, ikony i teksty. Funkcje, kolejność ekranów i logika zostają.
 
 ## Kierunek
