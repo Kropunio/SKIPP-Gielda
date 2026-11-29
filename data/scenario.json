@@ -15,7 +15,7 @@
     "positionLimitExemptTypes": [
       "cash"
     ],
-    "puzzleReward": 500,
+    "puzzleReward": 500, "hintPrice": 300, "hintsPerTurn": 2,
     "rankingPlannedTurns": [3, 5]
   },
   "assets": [

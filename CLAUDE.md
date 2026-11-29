@@ -5,9 +5,21 @@ Ten plik zbiera cały kontekst projektu. Przeczytaj go w całości przed pracą.
 Stan na: 24.11.2026 (po sesji z podpięciem Supabase i łatkami; szczegóły w sekcji 8).
 
 > **Zmiana 29.11 (ma pierwszeństwo przed sekcjami 3 i 4):** scenariusz z konspektu v7 ma **8 tur × 8 min**, ranking po turach 4 i 6 oraz na końcu, 6 drużyn i fundusz „Horyzont” (kupno tylko w T3, w aplikacji widoczny od T3).
-> Plik: `data/private/scenario.json` (poza repo, nie commitować). Wgrywa się go w panelu prowadzącego. Podpowiedzi prowadzący obsługuje ręcznie (potrącenie w panelu).
+> Plik: `data/private/scenario.json` (poza repo, nie commitować). Wgrywa się go w panelu prowadzącego.
+>
 > Panel ma pauzę, ±1 min, „Zegar od nowa” i „Cofnij ostatni krok” (migracja `003_clock_and_undo.sql`, uruchamiana w SQL Editorze). Cofnięcie startu tury anuluje jej transakcje.
-> Zagadki: na razie zostają 4 (decyzja 29.11), bez INFLACJA i BELKI. Tekst zasad w scenariuszu nadal mówi o 6 punktach i maks. 1 500 zł.
+>
+> **Zmiany 29.11 wieczorem (mają pierwszeństwo przed wszystkim niżej):**
+> - **Podpowiedzi w aplikacji:** 300 zł, maks. 2 na turę, każda o innej drużynie (`config.hintPrice`, `config.hintsPerTurn`). Zdarzenie `hint` w silniku,
+>   RPC `team_hint` / `team_hints` w `supabase/migrations/004_hints.sql` (**Jędrzej musi ją odpalić w SQL Editorze**). Kierunek liczy serwer z ukrytego
+>   scenariusza i NIE trafia do tabeli `events`. Testy: `tests/hints.test.js`, `tests/sql/hints.pglite.mjs`.
+> - **Zagadki:** 6 punktów × 400 zł (PIRAMIDA, DYWERSYFIKACJA, PROCENT SKŁADANY, ETF, INFLACJA, BELKI). Treść tylko na kartach w terenie, w aplikacji
+>   samo pole na odpowiedź (pole `hint` zagadki nie jest już wyświetlane; opcjonalne `appText`). Zdjęcia przez Messengera odpadają.
+>   Karta „piramida” nie może powtarzać oferty Horyzontu (+40%, „gwarantowane”), bo zdradza ją przed T3.
+> - **Ranking u gracza:** na górze zakładki Portfel, gdy prowadzący go odsłoni.
+> - **Wygląd:** kierunek ustalony w `docs/DESIGN.md`, wdrożenie po makietach od Jędrzeja.
+> - Pomysły na kolejne płatne rzeczy (niewdrożone): przeciek newsa z następnej tury, wielkość zmiany kursu (droższa podpowiedź), ubezpieczenie pozycji.
+
 
 ## 1. Co to jest i po co
 

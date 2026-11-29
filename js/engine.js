@@ -6,6 +6,7 @@
 //   type 'trade'      payload { asset, side: 'buy'|'sell', qty }   (qty: sztuki; dla obligacji: grosze)
 //   type 'puzzle'     payload { puzzle }
 //   type 'adjustment' payload { amount (grosze, ±), note }
+//   type 'hint'       payload { asset }   (płatna podpowiedź: kierunek zmiany kursu drużyny w bieżącej turze)
 
 import { sha256Hex } from './sha256.js';
 
@@ -34,6 +35,11 @@ export const tradableAssets = (scenario) => scenario.assets.filter((a) => a.type
 export const totalTurns = (scenario) => scenario.config.turns;
 export const startCapital = (scenario) => toGrosze(scenario.config.startCapital);
 export const puzzleReward = (scenario, p) => toGrosze(p.reward ?? scenario.config.puzzleReward);
+/** Cena podpowiedzi (grosze); 0 = podpowiedzi wyłączone. */
+export const hintPrice = (scenario) => toGrosze(scenario.config.hintPrice ?? 0);
+export const hintsPerTurn = (scenario) => scenario.config.hintsPerTurn ?? 1;
+/** Podpowiedź można kupić tylko o drużynie (akcji). */
+export const hintEligible = (asset) => Boolean(asset) && asset.type === 'stock';
 
 /**
  * Indeks kursu obowiązującego w danej fazie:
@@ -85,8 +91,9 @@ export function newTeamState(scenario, team) {
     name: team.name,
     cash: startCapital(scenario),
     holdings: {},
-    ledger: { inflation: 0, interest: 0, puzzles: 0, adjustments: 0, adjustmentsList: [], assets: {} },
+    ledger: { inflation: 0, interest: 0, puzzles: 0, hints: 0, adjustments: 0, adjustmentsList: [], assets: {} },
     solved: {},
+    hints: [],
     log: [],
   };
 }
@@ -279,6 +286,38 @@ export function checkPuzzleAnswer(puzzle, input) {
   return puzzleHashes(puzzle).includes(sha256Hex(n));
 }
 
+// ---------------------------------------------------------------- podpowiedzi
+
+/**
+ * Kierunek zmiany kursu w turze `turn` (z kursu tury na kurs po jej zamknięciu): 'up' | 'down' | 'flat' | null.
+ * W trybie Supabase klient nie zna przyszłych kursów (null) — kierunek podaje serwer (team_hints).
+ */
+export function hintDirection(asset, turn) {
+  const prev = asset?.prices?.[turn - 1];
+  const next = asset?.prices?.[turn];
+  if (prev == null || next == null) return null;
+  return next > prev ? 'up' : next < prev ? 'down' : 'flat';
+}
+
+/** Podpowiedzi zespołu kupione w danej turze. */
+export const hintsInTurn = (team, turn) => team.hints.filter((h) => h.turn === turn);
+
+/** Walidacja zakupu podpowiedzi. ctx = { phase, turn }. Zwraca { ok, error?, price }. */
+export function validateHint(scenario, team, assetId, ctx) {
+  const price = hintPrice(scenario);
+  const fail = (error) => ({ ok: false, error, price });
+  if (price <= 0) return fail('Podpowiedzi są w tej grze wyłączone.');
+  if (ctx.phase !== PHASE.OPEN) return fail('Podpowiedź można kupić tylko w trakcie tury.');
+  const a = getAsset(scenario, assetId);
+  if (!hintEligible(a)) return fail('Podpowiedź dotyczy tylko drużyn.');
+  const bought = hintsInTurn(team, ctx.turn);
+  if (bought.some((h) => h.asset === a.id)) return fail(`Podpowiedź o ${a.name} macie już w tej turze.`);
+  const limit = hintsPerTurn(scenario);
+  if (bought.length >= limit) return fail(`Limit: ${limit} ${limit === 1 ? 'podpowiedź' : 'podpowiedzi'} na turę.`);
+  if (team.cash < price) return fail('Za mało gotówki na podpowiedź.');
+  return { ok: true, price };
+}
+
 // ---------------------------------------------------------------- replay (event sourcing)
 
 function snapshot(scenario, st, at) {
@@ -416,6 +455,20 @@ export function replay(scenario, teams, events) {
         team.log.push({ kind: 'puzzle', eventId: ev.id, at: ev.at, turn: st.turn, ok: true, puzzle: pz.id, amount: amt });
       }
       result(ev, !error, error);
+    } else if (ev.type === 'hint') {
+      const turn = ev.turn ?? st.turn;
+      let v;
+      if (turn !== st.turn) v = { ok: false, error: 'Podpowiedź dotyczy innej tury.' };
+      else if (st.phase === PHASE.OPEN && st.turnStartedAt != null && ev.at != null && st.turnDuration != null &&
+          ev.at > st.turnStartedAt + st.turnDuration * 1000 + GRACE_MS) v = { ok: false, error: 'Czas tury minął.' };
+      else v = validateHint(scenario, team, p.asset, { phase: st.phase, turn: st.turn });
+      if (v.ok) {
+        team.cash -= v.price;
+        team.ledger.hints -= v.price;
+        team.hints.push({ turn: st.turn, asset: p.asset, eventId: ev.id });
+      }
+      team.log.push({ kind: 'hint', eventId: ev.id, at: ev.at, turn: st.turn, ok: v.ok, error: v.error, asset: p.asset, amount: v.ok ? -v.price : null });
+      result(ev, v.ok, v.error);
     } else if (ev.type === 'adjustment') {
       const amt = p.amount;
       if (!Number.isSafeInteger(amt) || amt === 0) { result(ev, false, 'Nieprawidłowa kwota korekty.'); continue; }
@@ -455,9 +508,10 @@ export function balanceBreakdown(scenario, team, idx) {
     assets.push({ id: a.id, name: a.name, type: a.type, qty, value, bought: led.bought, sold: led.sold, interest: led.interest, pl });
   }
   const { inflation, interest, puzzles, adjustments, adjustmentsList } = team.ledger;
+  const hints = team.ledger.hints ?? 0;
   const total = portfolioTotal(scenario, team, idx);
-  const sum = start + inflation + interest + plSum + puzzles + adjustments;
-  return { start, inflation, interest, assets, plSum, puzzles, adjustments, adjustmentsList, total, sum, consistent: sum === total };
+  const sum = start + inflation + interest + plSum + puzzles + hints + adjustments;
+  return { start, inflation, interest, assets, plSum, puzzles, hints, adjustments, adjustmentsList, total, sum, consistent: sum === total };
 }
 
 /** Ranking: [{ teamId, name, total, rank }] malejąco po wartości portfela (remisy dzielą miejsce). */

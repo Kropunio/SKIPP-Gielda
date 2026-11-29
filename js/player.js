@@ -3,10 +3,10 @@ import { boot } from './app.js';
 import {
   PHASE, getAsset, isUnitAsset, priceOf, priceChange, portfolio, balanceBreakdown, quoteTrade, maxBuyAmount, limitNotice,
   canBuyInTurn, canSellInTurn, isListed, tradeCtx, turnClock, turnContent, ranking, normalizeAnswer, rateOf, cashAsset, valueOf,
-  startCapital, wealthSeries,
+  startCapital, wealthSeries, hintPrice, hintsPerTurn, hintsInTurn, hintEligible, validateHint,
 } from './engine.js';
 import { escapeHtml, formatMoney, formatPercent, formatClock, formatTime, formatInt, parseMoneyInput } from './format.js';
-import { $, text, toast, openDialog, rerender, breakdownHtml, rankingHtml, changeHtml, money, signedClass, PHASE_LABEL, qtyLabel, IDLE_CLOCK, wealthChartSvg } from './ui.js';
+import { $, text, toast, openDialog, confirmDialog, rerender, breakdownHtml, rankingHtml, changeHtml, money, signedClass, PHASE_LABEL, qtyLabel, IDLE_CLOCK, wealthChartSvg } from './ui.js';
 
 const root = document.getElementById('root');
 let ctx = null;
@@ -16,6 +16,10 @@ let sessionKey = null;
 const pending = new Map(); // id zdarzenia → opis (czekamy na wynik replay)
 let tradeDlg = null;
 let lastExpired = null;
+const hintDirs = new Map(); // id zdarzenia 'hint' → 'up' | 'down' | 'flat' | '?'
+let hintsFetching = false;
+const DIR_LABEL = { up: '▲ wzrośnie', down: '▼ spadnie', flat: '■ bez zmian', '?': 'brak danych' };
+const DIR_CLASS = { up: 'up', down: 'down', flat: 'muted', '?': 'muted' };
 
 const TABS = [
   ['portfel', '💼', 'Portfel'],
@@ -75,6 +79,7 @@ function render() {
     $('#main').addEventListener('submit', onMainSubmit);
   }
   for (const b of root.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  syncHints();
   renderTop();
   const main = $('#main');
   const views = { portfel: viewPortfel, rynek: viewRynek, newsy: viewNewsy, zagadki: viewZagadki, dziennik: viewDziennik, pomoc: viewPomoc };
@@ -180,7 +185,28 @@ function renderLogin() {
   });
 }
 
+/** Dociąga kierunki podpowiedzi zespołu (serwer zna przyszłe kursy, klient nie). */
+function syncHints() {
+  const t = me();
+  if (!t || hintsFetching || !t.hints.some((h) => !hintDirs.has(h.eventId))) return;
+  hintsFetching = true;
+  ctx.store.teamHints(session.teamId, session.code)
+    .then((list) => { for (const h of list) hintDirs.set(h.eventId, h.direction || '?'); for (const h of t.hints) if (!hintDirs.has(h.eventId)) hintDirs.set(h.eventId, '?'); })
+    .catch(() => {})
+    .finally(() => { hintsFetching = false; render(); });
+}
+
+/** Podpowiedzi bieżącej tury: Map asset → kierunek. */
+function currentHints() {
+  const t = me();
+  const out = new Map();
+  if (ctx.state.phase !== PHASE.OPEN) return out;
+  for (const h of hintsInTurn(t, ctx.state.turn)) out.set(h.asset, hintDirs.get(h.eventId) ?? null);
+  return out;
+}
+
 function logout(rerenderNow = true) {
+  hintDirs.clear();
   session = null;
   localStorage.removeItem(sessionKey);
   root.innerHTML = '';
@@ -206,7 +232,9 @@ function viewPortfel() {
     return `<tr><td><b>${escapeHtml(pos.asset.name)}</b><div class="muted small">${escapeHtml(qtyLabel(pos.asset, pos.qty))}${isUnitAsset(pos.asset) ? ` × ${escapeHtml(formatMoney(pos.price))}` : ''}</div></td>
       <td class="num">${escapeHtml(formatMoney(pos.value))}<div class="small ${signedClass(pl)}">${escapeHtml(formatMoney(pl, { sign: true }))}</div></td></tr>`;
   }).join('');
-  return `
+  const rankingCard = ctx.game?.rankingVisible
+    ? `<section class="card accent" style="margin-bottom:.75rem"><h2>Ranking</h2>${rankingHtml(ranking(s, st), t.id)}</section>` : '';
+  return `${rankingCard}
     <section class="card stack">
       <div class="muted small">Wartość portfela</div>
       <div class="bigvalue">${escapeHtml(formatMoney(p.total))}</div>
@@ -225,7 +253,6 @@ function viewPortfel() {
       </tbody></table>
       ${p.positions.length ? '' : '<p class="muted small">Nie masz jeszcze żadnych aktywów — zajrzyj na Rynek.</p>'}
     </section>
-    ${ctx.game?.rankingVisible ? `<section class="card accent" style="margin-top:.75rem"><h2>Ranking</h2>${rankingHtml(ranking(s, st), t.id)}</section>` : ''}
     <div class="row between" style="margin-top:1.25rem">
       <span class="muted small">${escapeHtml(ctx.store.label)}${ctx.store.status === 'offline' ? ' · <span class="warn">brak połączenia</span>' : ''}</span>
       <button class="ghost small" data-act="logout">Wyloguj</button>
@@ -259,9 +286,11 @@ function viewRynek() {
         <button class="primary block" data-asset="${escapeHtml(a.id)}">Zobacz: ${escapeHtml(a.name)}</button></section>`;
     }
   }
+  html += hintsCard();
   html += `<div class="card flat small">Gotówka: <b>${escapeHtml(formatMoney(t.cash))}</b> · limit: jedno aktywo maks. ${Math.round(s.config.positionLimit * 100)}% portfela</div>`;
   const assets = s.assets.filter((a) => a.type !== 'cash' && isListed(a, st.turn)).sort((a, b) => assetGroupKey(a).localeCompare(assetGroupKey(b)));
   let lastGroup = null;
+  const known = currentHints();
   html += '<div class="asset-list">';
   for (const a of assets) {
     const g = groupTitle(a);
@@ -271,6 +300,8 @@ function viewRynek() {
     const sellable = canSellInTurn(a, turnForRules);
     const locked = !buyable && !(sellable && held);
     const heldTxt = held ? `masz ${qtyLabel(a, held)}` : '';
+    const dir = known.get(a.id);
+    const hintTxt = known.has(a.id) ? `<span class="${DIR_CLASS[dir] || 'muted'}">podpowiedź: ${escapeHtml(DIR_LABEL[dir] || '…')}</span>` : '';
     let right;
     if (isUnitAsset(a)) {
       right = `<div class="price num">${escapeHtml(formatMoney(priceOf(a, idx)))}</div><div class="right small">${changeHtml(priceChange(a, idx))}</div>`;
@@ -283,11 +314,37 @@ function viewRynek() {
     if (!sellable) tags.push('bez sprzedaży');
     html += `<button class="asset ${locked ? 'locked' : ''}" data-asset="${escapeHtml(a.id)}">
       <div><div class="name">${escapeHtml(a.name)} ${a.ticker ? `<span class="muted small">${escapeHtml(a.ticker)}</span>` : ''}</div>
-      <div class="meta">${escapeHtml([heldTxt, ...tags].filter(Boolean).join(' · ') || ' ')}</div></div>
+      <div class="meta">${escapeHtml([heldTxt, ...tags].filter(Boolean).join(' · ') || ' ')}${hintTxt ? ` ${hintTxt}` : ''}</div></div>
       <div>${right}</div></button>`;
   }
   html += '</div>';
   return html;
+}
+
+function hintsCard() {
+  const s = ctx.scenario;
+  const st = ctx.state;
+  const price = hintPrice(s);
+  if (price <= 0 || st.phase !== PHASE.OPEN || clock().expired) return '';
+  const t = me();
+  const limit = hintsPerTurn(s);
+  const used = hintsInTurn(t, st.turn).length;
+  const known = currentHints();
+  const teams = s.assets.filter((a) => hintEligible(a) && isListed(a, st.turn));
+  const left = limit - used;
+  const buttons = teams.map((a) => {
+    if (known.has(a.id)) {
+      const d = known.get(a.id);
+      return `<span class="hint-chip ${DIR_CLASS[d] || 'muted'}">${escapeHtml(a.name)}: ${escapeHtml(DIR_LABEL[d] || '…')}</span>`;
+    }
+    const disabled = left <= 0 || t.cash < price;
+    return `<button class="small" data-hint="${escapeHtml(a.id)}" ${disabled ? 'disabled' : ''}>${escapeHtml(a.name)}</button>`;
+  }).join('');
+  return `<section class="card stack" style="margin-bottom:.75rem">
+    <div class="row between"><h2>Podpowiedź</h2><span class="muted small">${escapeHtml(formatMoney(price))} · zostało ${Math.max(0, left)}/${limit} w tej turze</span></div>
+    <p class="muted small">Dowiecie się, czy kurs wybranej drużyny na koniec tej tury wzrośnie, czy spadnie. Bez wielkości zmiany. Podpowiedź jest zawsze prawdziwa.</p>
+    <div class="hint-row">${buttons}</div>
+  </section>`;
 }
 
 function viewNewsy() {
@@ -325,14 +382,14 @@ function viewZagadki() {
   const puzzles = s.puzzles || [];
   if (!puzzles.length) return '<p class="muted center">W tej grze nie ma zagadek.</p>';
   const solvedCount = puzzles.filter((p) => t.solved[p.id]).length;
-  let html = `<p class="muted">Rozwiązane: ${solvedCount}/${puzzles.length}. Każda zagadka daje dotację raz na zespół. Wielkość liter, polskie znaki i spacje nie mają znaczenia.</p>`;
+  let html = `<p class="muted">Rozwiązane: ${solvedCount}/${puzzles.length}. Treść zagadki jest na karcie w terenie, tutaj wpisujecie tylko odpowiedź. Każdy punkt daje dotację raz na zespół. Wielkość liter, polskie znaki i spacje nie mają znaczenia.</p>`;
   for (const p of puzzles) {
     const reward = p.reward ?? s.config.puzzleReward;
     const solved = t.solved[p.id];
     html += `<form class="card stack" style="margin-top:.6rem" data-puzzle="${escapeHtml(p.id)}">
       <div class="row between"><h3>${escapeHtml(p.title)}</h3><span class="badge ${solved ? 'ok' : 'accent'}">${solved ? '✔ rozwiązana' : `+${escapeHtml(formatMoney(Math.round(reward * 100)))}`}</span></div>
-      ${p.hint ? `<p class="muted">${text(p.hint)}</p>` : ''}
-      ${solved ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Hasło" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      ${p.appText ? `<p class="muted">${text(p.appText)}</p>` : ''}
+      ${solved ? '' : `<div class="row"><input class="grow" style="width:auto" data-keep="pz-${escapeHtml(p.id)}" name="answer" placeholder="Odpowiedź z karty" autocomplete="off" autocapitalize="off" spellcheck="false" required>
         <button class="primary" type="submit">Sprawdź</button></div>`}
     </form>`;
   }
@@ -353,6 +410,7 @@ function viewDziennik() {
       what = `${e.side === 'buy' ? 'Kupno' : 'Sprzedaż'}: ${a?.name ?? e.asset}${a && isUnitAsset(a) ? ` · ${formatInt(e.qty)} szt.${e.price != null ? ` × ${formatMoney(e.price)}` : ''}` : ''}`;
       if (amount != null && e.side === 'buy') amount = -amount;
     } else if (e.kind === 'puzzle') what = `Zagadka: ${s.puzzles.find((p) => p.id === e.puzzle)?.title ?? e.puzzle}`;
+    else if (e.kind === 'hint') what = `Podpowiedź: ${a?.name ?? e.asset}`;
     else if (e.kind === 'adjustment') what = `Korekta prowadzącego${e.note ? `: ${e.note}` : ''}`;
     else if (e.kind === 'inflation') what = `Inflacja na gotówce (${formatPercent(e.rate, { sign: true })})`;
     else if (e.kind === 'interest') what = `Odsetki: ${a?.name ?? ''} (${formatPercent(e.rate, { sign: true })})`;
@@ -372,7 +430,8 @@ function viewPomoc() {
     <li>Kapitał startowy: ${escapeHtml(formatMoney(Math.round(c.startCapital * 100)))}</li>
     <li>Liczba tur (kwartałów): ${c.turns}, każda po ${c.monthsPerTurn} miesiące zegarowe</li>
     <li>Limit pozycji: maks. ${Math.round(c.positionLimit * 100)}% wartości portfela w jednym aktywie (nie dotyczy gotówki). Sprawdzany tylko przy kupnie: jeśli pozycja urośnie ponad limit, zostaje w całości, ale nie można jej powiększyć</li>
-    <li>Dotacja za zagadkę: ${escapeHtml(formatMoney(Math.round(c.puzzleReward * 100)))} (raz na zespół)</li></ul></section>`;
+    <li>Dotacja za punkt w terenie: ${escapeHtml(formatMoney(Math.round(c.puzzleReward * 100)))} (raz na zespół)</li>
+    ${hintPrice(s) > 0 ? `<li>Podpowiedź: ${escapeHtml(formatMoney(hintPrice(s)))}, maks. ${hintsPerTurn(s)} na turę</li>` : ''}</ul></section>`;
   html += '<section class="card" style="margin-top:.75rem"><h2>Słowniczek</h2>';
   for (const g of s.glossary) html += `<p><b>${escapeHtml(g.term)}</b> — ${text(g.definition)}</p>`;
   html += '</section>';
@@ -389,8 +448,27 @@ function onMainClick(e) {
     return;
   }
   if (act === 'logout') { logout(); return; }
+  const hintBtn = e.target.closest('[data-hint]');
+  if (hintBtn) { buyHint(hintBtn.dataset.hint, hintBtn); return; }
   const assetBtn = e.target.closest('[data-asset]');
   if (assetBtn) openTrade(assetBtn.dataset.asset);
+}
+
+async function buyHint(assetId, btn) {
+  const s = ctx.scenario;
+  const a = getAsset(s, assetId);
+  const v = validateHint(s, me(), assetId, tradeCtx(ctx.state));
+  if (!v.ok) { toast(v.error, 'bad'); return; }
+  const ok = await confirmDialog('Kupić podpowiedź?', `${a.name}: czy kurs na koniec tej tury wzrośnie, czy spadnie. Koszt ${formatMoney(v.price)} z gotówki.`, `Kupuję za ${formatMoney(v.price)}`);
+  if (!ok) return;
+  btn.disabled = true;
+  try {
+    const dir = await ctx.store.teamHint(session.teamId, session.code, assetId);
+    toast(`${a.name}: ${DIR_LABEL[dir] || dir}`, 'ok');
+  } catch (err) {
+    toast(err.message, 'bad');
+    btn.disabled = false;
+  }
 }
 
 async function onMainSubmit(e) {
