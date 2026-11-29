@@ -120,7 +120,7 @@ function showWaiting(msg) {
     el.className = 'fatal';
     document.body.appendChild(el);
   }
-  el.innerHTML = `<h1>Giełda Hufca</h1><p>${escapeHtml(msg)}</p>`;
+  el.innerHTML = `<h1>Giełda SKIPP</h1><p>${escapeHtml(msg)}</p>`;
 }
 
 export function fatal(title, lines) {

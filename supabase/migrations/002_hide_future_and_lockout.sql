@@ -1,4 +1,4 @@
--- Giełda Hufca — migracja 002: ukrycie przyszłych kursów i newsów + blokada zgadywania kodów.
+-- Giełda SKIPP — migracja 002: ukrycie przyszłych kursów i newsów + blokada zgadywania kodów.
 -- Wymaga wcześniejszego wykonania 001_init.sql. Można uruchomić ponownie (idempotentna).
 --
 -- 1) Scenariusz (kursy, stopy, newsy, eventy) leży w game_secrets.scenario — niedostępny dla klienta.

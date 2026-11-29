@@ -1,4 +1,4 @@
-# Giełda Hufca
+# Giełda SKIPP
 
 Edukacyjna gra o inwestowaniu na zbiórkę harcerską: 3–5 zespołów gra na telefonach, prowadzący steruje turami
 z panelu, a projektor pokazuje zegar, newsy, kursy i (gdy prowadzący zechce) ranking.
